@@ -162,6 +162,38 @@ def test_refresh_button_targets_its_serial_number(tmp_path):
     asyncio.run(run())
 
 
+@pytest.mark.parametrize("response, success", [
+    ({"code": 100001, "action": "get", "iot": {}}, True),
+    ({"result": {"iot": {}}}, True),
+    ({"result": {}}, False),
+    ({"iot": []}, False),
+])
+def test_manual_refresh_distinguishes_empty_parameters_from_invalid_data(tmp_path, response, success):
+    async def run():
+        coordinator = make_coordinator(tmp_path)
+        previous = {"103": {"value": 1}}
+        coordinator.data = {"sn": {"name": "Doorbell", "configuration": previous}}
+        coordinator.client.get_device_config.return_value = response
+        assert await coordinator.async_refresh_device_config("Doorbell") is success
+        assert coordinator.data["sn"]["configuration"] == previous
+
+    asyncio.run(run())
+
+
+def test_multiple_alarm_images_fetches_a_single_intact_signed_url(tmp_path):
+    async def run():
+        coordinator = make_coordinator(tmp_path)
+        coordinator.data = {"sn": {"name": "Doorbell"}}
+        first = "https://images.example/first.jpg?size=2,3&sig=abc"
+        urls = first + ",https://images.example/second.jpg?sig=def"
+        with patch("cloudedge.image_decrypt.decrypt_jpgx3_from_url", return_value=b"jpeg") as fetch:
+            await coordinator._async_fetch_alarm_image(urls, "sn", "Doorbell")
+        fetch.assert_called_once_with(first, "sn")
+        assert coordinator.data["sn"]["last_alarm_image"] == b"jpeg"
+
+    asyncio.run(run())
+
+
 def test_regular_reauthentication_rotates_mqtt(tmp_path):
     async def run():
         coordinator = make_coordinator(tmp_path)
@@ -723,6 +755,37 @@ def _make_setup_entry():
     }
     entry.options = {}
     return entry
+
+
+def test_cancelled_setup_stops_listener_starting_during_validation(tmp_path):
+    from custom_components.cloudedge import async_setup_entry
+
+    async def run():
+        hass = HomeAssistant(str(tmp_path))
+        entry = _make_setup_entry()
+        starting = asyncio.Event()
+        resume = threading.Event()
+
+        def start():
+            hass.loop.call_soon_threadsafe(starting.set)
+            return resume.wait(timeout=5)
+
+        with patch("homeassistant.helpers.frame.report_usage"), \
+             patch("cloudedge.CloudEdgeClient") as client, \
+             patch("cloudedge.mqtt.CloudEdgeMqttListener") as listener:
+            client.return_value.session_data = None
+            listener.return_value.start.side_effect = start
+            setup = asyncio.create_task(async_setup_entry(hass, entry))
+            try:
+                await asyncio.wait_for(starting.wait(), timeout=5)
+                setup.cancel()
+            finally:
+                resume.set()
+            with pytest.raises(asyncio.CancelledError):
+                await setup
+            listener.return_value.stop.assert_called_once()
+
+    asyncio.run(run())
 
 
 @pytest.mark.parametrize("failure", ["update_failed", "timeout"])
