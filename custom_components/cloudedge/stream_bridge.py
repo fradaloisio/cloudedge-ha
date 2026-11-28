@@ -1090,8 +1090,6 @@ class CloudEdgeStreamBridge:
             # and timestamps buffered reads together, adding delay and bursts.
             "-use_wallclock_as_timestamps",
             "0",
-            "-thread_queue_size",
-            "512",
             "-f",
             "nut",
             "-i",
@@ -1107,8 +1105,6 @@ class CloudEdgeStreamBridge:
             # the first video keyframe. The writer's clock starts with the
             # muxer, including the time spent waiting for this FIFO to open.
             cmd += [
-                "-thread_queue_size",
-                "512",
                 "-f",
                 "mulaw",
                 "-ar",

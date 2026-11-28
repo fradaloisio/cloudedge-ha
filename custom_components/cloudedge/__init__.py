@@ -10,6 +10,7 @@ import asyncio
 import contextlib
 import logging
 import os
+import re
 import threading
 import time
 from collections.abc import Callable
@@ -71,13 +72,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     from cloudedge.exceptions import AuthenticationError
 
     try:
-        await coordinator.async_validate_authentication()
-    except AuthenticationError as err:
-        raise ConfigEntryAuthFailed(f"CloudEdge authentication failed: {err}") from err
-    except Exception as err:
-        raise ConfigEntryNotReady(f"CloudEdge not reachable: {err}") from err
+        try:
+            await coordinator.async_validate_authentication()
+        except AuthenticationError as err:
+            raise ConfigEntryAuthFailed(f"CloudEdge authentication failed: {err}") from err
+        except Exception as err:
+            raise ConfigEntryNotReady(f"CloudEdge not reachable: {err}") from err
 
-    try:
         # A failed first refresh raises ConfigEntryNotReady, so Home Assistant
         # retries the setup with its own backoff instead of loading an entry
         # without entities until the next refresh interval.
@@ -476,8 +477,11 @@ class CloudEdgeCoordinator(DataUpdateCoordinator):
         try:
             from cloudedge.image_decrypt import decrypt_jpgx3_from_url
 
+            # Some doorbells send a burst as comma-separated signed URLs.
+            # A comma within the image path or query belongs to that URL.
+            first_url = re.split(r",\s*(?=https?://)", alarm_url, maxsplit=1)[0]
             jpeg = await self.hass.async_add_executor_job(
-                decrypt_jpgx3_from_url, alarm_url, matched_sn
+                decrypt_jpgx3_from_url, first_url, matched_sn
             )
         except Exception as exc:
             _LOGGER.debug("Alarm image decrypt failed: %s", exc)
@@ -995,7 +999,11 @@ class CloudEdgeCoordinator(DataUpdateCoordinator):
                 elif isinstance(config, dict) and any(key.isdigit() for key in config.keys()):
                     iot_data = config
                 
-                if iot_data and isinstance(iot_data, dict):
+                # Battery devices can acknowledge a read without returning
+                # parameters. Keep the last known values, as polling does.
+                if iot_data == {}:
+                    return True
+                if isinstance(iot_data, dict):
                     # Process IoT parameters for display
                     from cloudedge.iot_parameters import get_parameter_name, format_parameter_value
                     

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.6.0
+
+- Fix live video startup with FFmpeg 9.1 for streams with or without camera audio.
+- Refresh Parameters now succeeds when a battery device returns an empty IoT parameter list and preserves its last known settings.
+- Doorbells that send several signed snapshot URLs in one alarm can now display the first image.
+- Close transports when Home Assistant cancels entry setup during authentication.
+- Update to pycloudedge 0.2.0 for P2P startup and login error handling.
+
+Requires Home Assistant 2026.9.4 or newer. Restart Home Assistant after updating.
+
 ## 1.5.0
 
 Adds configurable battery-camera live view limits, a repair for stream preloading and integration options, using pycloudedge 0.1.13.
