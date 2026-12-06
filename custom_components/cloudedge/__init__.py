@@ -1074,7 +1074,7 @@ class CloudEdgeCoordinator(DataUpdateCoordinator):
         self,
         serial_number: str,
         parameter_code: str,
-        value: int | float | str | bool,
+        value: int | float | str | bool | dict[str, Any],
         *,
         device: dict[str, Any] | None = None,
     ) -> None:
