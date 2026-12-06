@@ -45,7 +45,7 @@ SET_PARAMETER_SCHEMA = vol.Schema(
         vol.Optional("device_name"): cv.string,
         vol.Optional("device_id"): cv.string,
         vol.Required("parameter_name"): cv.string,
-        vol.Required("value"): vol.Any(int, float, str, bool),
+        vol.Required("value"): vol.Any(int, float, str, bool, dict),
     }
 )
 

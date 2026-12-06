@@ -26,7 +26,9 @@ set_parameter:
         text:
     value:
       name: Value
-      description: The value to set for the parameter.
+      description: >-
+        The value to set for the parameter. For structured parameters such as
+        SMART_DET, supply a YAML mapping such as {enable: 1, type: {person: 1, car: 0}}.
       required: true
       selector:
         object:

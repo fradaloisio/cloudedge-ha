@@ -202,6 +202,38 @@ def test_set_parameter_preserves_value_through_real_write(tmp_path, value):
     asyncio.run(run())
 
 
+def test_set_parameter_accepts_smart_detection_mapping(tmp_path):
+    async def run():
+        coordinator = make_coordinator(tmp_path)
+        coordinator.data = {
+            "sn-a": {"name": "Camera", "device_id": "id-a", "serial_number": "sn-a"},
+        }
+        coordinator.client.set_device_config.return_value = True
+        coordinator.client.get_device_config.return_value = {}
+        coordinator.async_request_refresh = AsyncMock()
+        hass = coordinator.hass
+        hass.data[DOMAIN] = {"test-entry": coordinator}
+        await services.async_setup_services(hass)
+
+        await hass.services.async_call(
+            DOMAIN,
+            "set_parameter",
+            {
+                "device_id": "id-a",
+                "parameter_name": "SMART_DET",
+                "value": {"enable": 1, "type": {"car": 0, "person": 1}},
+            },
+            blocking=True,
+        )
+
+        coordinator.client.set_device_config.assert_called_once_with(
+            "sn-a", {"141": {"enable": 1, "type": {"car": 0, "person": 1}}},
+            device_id="id-a",
+        )
+
+    asyncio.run(run())
+
+
 @pytest.mark.parametrize(("value", "expected"), [(True, 1), (False, 0)])
 def test_set_parameter_normalizes_boolean_switch_values(tmp_path, value, expected):
     async def run():
