@@ -1,7 +1,7 @@
 {
   "domain": "cloudedge",
   "name": "CloudEdge",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "documentation": "https://github.com/fradaloisio/cloudedge-ha",
   "issue_tracker": "https://github.com/fradaloisio/cloudedge-ha/issues",
   "dependencies": ["repairs", "stream"],

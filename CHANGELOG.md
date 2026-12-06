@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.1
+
+- Accept YAML mappings in `cloudedge.set_parameter` so structured IoT parameters such as `SMART_DET` can be set from actions and automations. See [issue #30](https://github.com/fradaloisio/cloudedge-ha/issues/30).
+
+Requires Home Assistant 2026.9.4 or newer. Restart Home Assistant after updating.
+
 ## 1.6.0
 
 - Fix live video startup with FFmpeg 9.1 for streams with or without camera audio.
