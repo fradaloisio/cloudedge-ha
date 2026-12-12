@@ -300,6 +300,14 @@ host networking for the P2P transport; on macOS it uses the Docker VM's network.
 With Colima, port forwarding must expose the VM's port 8123 to the host. Stop the
 test environment with `docker compose down` (the configuration directory remains).
 
+To test this integration without an adjacent library checkout, use Docker
+Compose 2.24.4 or newer. Home Assistant installs the published version of
+`pycloudedge` pinned in `manifest.json` when it loads the integration.
+
+```sh
+docker compose -f docker-compose.yml -f docker-compose.review.yml up -d --force-recreate
+```
+
 ## Automation Examples
 
 One of the main goals of this integration is making CloudEdge cameras useful inside Home Assistant automations.

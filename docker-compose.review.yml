@@ -1,0 +1,13 @@
+# Use the published library pinned by manifest.json with this checkout alone.
+services:
+  homeassistant:
+    volumes: !override
+      - ./ha-config:/config
+      - type: bind
+        source: ./custom_components/cloudedge
+        target: /config/custom_components/cloudedge
+        read_only: true
+        bind:
+          create_host_path: false
+    entrypoint: !reset null
+    command: !reset null
