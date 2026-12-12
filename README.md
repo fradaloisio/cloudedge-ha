@@ -240,11 +240,13 @@ and pair the camera again if you published them.
   sleeping battery camera reads `dormancy`. Earlier versions showed `offline`
   for sleeping cameras from the second refresh on, so automations triggered by
   `offline` could fire while a camera was only asleep. The integration no
-  longer pings cameras on the local network.
+  longer pings cameras on the local network. The sensor's `stream_state`
+  attribute reports live view startup separately from the cloud status.
 - While a live view is streaming, the camera's still image (dashboard cards,
   notifications through `/api/camera_proxy`) is the current live frame.
-  Otherwise it remains the last alarm snapshot or the product picture: a still
-  image never starts a stream, so it does not wake a sleeping camera.
+  While connecting, the camera shows an animated loading indicator. If it
+  cannot render the indicator, it falls back to the last alarm snapshot or
+  product picture. Requesting a still never starts a stream or wakes a sleeping camera.
 - Camera attributes such as `battery_percent`, `wifi_strength` and
   `motion_det_enable` are now published; earlier versions never showed them.
 - The `cloudedge_device_info` event of `cloudedge.get_device_info` now

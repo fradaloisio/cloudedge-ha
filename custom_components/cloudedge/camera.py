@@ -372,8 +372,13 @@ class CloudEdgeCamera(
             self._serial_number
         ).get("stream_state")
         if stream_state in _CONNECTING_STREAM_STATES:
-            self.content_type = "image/gif"
-            return _render_stream_loading_gif()
+            try:
+                indicator = _render_stream_loading_gif()
+            except Exception as err:
+                _LOGGER.debug("Loading indicator unavailable, using still image: %s", err)
+            else:
+                self.content_type = "image/gif"
+                return indicator
 
         self.content_type = "image/jpeg"
 

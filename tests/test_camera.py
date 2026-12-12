@@ -1,7 +1,7 @@
 """Camera entity: attributes, still images and teardown of its HA Stream."""
 import asyncio
 import time
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 
@@ -77,6 +77,42 @@ def test_still_image_comes_from_the_running_live_stream(
             # refresh it would wake a sleeping battery camera, or open a second
             # consumer of the camera another viewer is watching.
             stream.async_get_image.assert_not_awaited()
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("state", ["starting", "waking", "connecting", "reconnecting"])
+@pytest.mark.parametrize("snapshot", [None, b"alarm snapshot"])
+def test_loading_indicator_ends_with_the_connection_attempt(tmp_path, state, snapshot):
+    async def run():
+        coordinator = make_coordinator(tmp_path)
+        coordinator.data = {"sn": {
+            "name": "Camera", "last_alarm_image": snapshot, "last_alarm_time": time.time(),
+        }}
+        diagnostics = {"stream_state": state}
+        coordinator.get_stream_diagnostics = Mock(return_value=diagnostics)
+        camera = CloudEdgeCamera(coordinator, "sn", coordinator.data["sn"])
+
+        assert (await camera.async_camera_image()).startswith(b"GIF")
+        assert camera.content_type == "image/gif"
+        diagnostics["stream_state"] = "idle"
+        assert await camera.async_camera_image() == snapshot
+        assert camera.content_type == "image/jpeg"
+
+    asyncio.run(run())
+
+
+def test_loading_indicator_failure_preserves_snapshot(tmp_path):
+    async def run():
+        coordinator = make_coordinator(tmp_path)
+        coordinator.data = {"sn": {
+            "name": "Camera", "last_alarm_image": b"snapshot", "last_alarm_time": time.time(),
+        }}
+        coordinator.get_stream_diagnostics = Mock(return_value={"stream_state": "starting"})
+        camera = CloudEdgeCamera(coordinator, "sn", coordinator.data["sn"])
+        with patch("custom_components.cloudedge.camera._render_stream_loading_gif", side_effect=OSError):
+            assert await camera.async_camera_image() == b"snapshot"
+        assert camera.content_type == "image/jpeg"
 
     asyncio.run(run())
 

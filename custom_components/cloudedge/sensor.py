@@ -487,6 +487,7 @@ class CloudEdgeConnectionStatusSensor(CloudEdgeBaseSensor):
             "online_flag": device_data.get("online"),
             "device_type": device_data.get("type"),
             "stream_active": self.coordinator.is_device_streaming(self._serial_number),
+            "stream_state": self.coordinator.get_stream_diagnostics(self._serial_number).get("stream_state"),
         }
         mqtt_connected = getattr(
             self.coordinator, "_mqtt_listener", None
