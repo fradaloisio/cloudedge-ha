@@ -11,7 +11,7 @@
   readings already in °C. See the README for the near-zero ambiguity.
 - Show `stream_state` on Connection Status and refresh camera audio diagnostics
   during playback, including silence and missing frames.
-- Add experimental per-account app profiles, improve login error messages
+- Choose CloudEdge or Cococam (experimental) when adding an account, improve login error messages
   and handle doorbell status timeouts with the updated library.
 
 ## 1.6.1

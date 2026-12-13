@@ -5,7 +5,10 @@ from collections.abc import Mapping
 from typing import Any
 
 CONF_APP_PROFILE = "app_profile"
-APP_IDS = ("source_app", "partner_id", "p2p_brand")
+CONF_APPLICATION = "application"
+CLOUDEDGE = "cloudedge"
+COCOCAM = "cococam"
+APPLICATIONS = {CLOUDEDGE: "CloudEdge", COCOCAM: "Cococam"}
 
 
 def is_default_profile(settings: Mapping[str, str]) -> bool:
@@ -28,9 +31,24 @@ class UnsupportedProfile(Exception):
 
 def profile_kwargs(data: Mapping[str, Any]) -> dict[str, Any]:
     """Keep the original constructor and cache identity for CloudEdge users."""
-    if not isinstance(data, Mapping) or not (settings := data.get(CONF_APP_PROFILE)):
+    if not isinstance(data, Mapping):
         return {}
-    if is_default_profile(settings):
+    application = data.get(CONF_APPLICATION)
+    if application == CLOUDEDGE:
+        return {}
+    if application == COCOCAM:
+        try:
+            from cloudedge import COCOCAM_PROFILE
+        except ImportError as err:
+            raise UnsupportedProfile("Cococam requires pycloudedge with Cococam support") from err
+        return {"app_profile": COCOCAM_PROFILE}
+    if application is not None:
+        raise UnsupportedProfile("Unknown application")
+
+    # Older entries had no selector. Preserve existing manual profiles during
+    # startup and reauthentication, without exposing their fields in setup.
+    settings = data.get(CONF_APP_PROFILE)
+    if not settings or is_default_profile(settings):
         return {}
     try:
         from cloudedge import AppProfile

@@ -3,31 +3,19 @@
     "step": {
       "user": {
         "title": "CloudEdge",
-        "description": "Set up your CloudEdge account",
+        "description": "Choose the app you used to register your account. Cococam is experimental.",
         "data": {
+          "application": "Application",
           "username": "Email",
           "password": "Password",
           "country_code": "Country Code",
           "phone_code": "Phone Code",
           "refresh_interval": "Refresh Interval (minutes)"
-        },
-        "sections": {
-          "app_profile": {
-            "name": "Other Meari app (advanced)",
-            "description": "Leave all fields blank for CloudEdge. For other apps enter the three verified IDs. Version fields are optional.",
-            "data": {
-              "source_app": "Source app ID",
-              "partner_id": "Partner ID",
-              "p2p_brand": "P2P brand ID",
-              "app_version": "App version",
-              "app_version_code": "App version code"
-            }
-          }
         }
       },
       "reauth_confirm": {
         "title": "CloudEdge",
-        "description": "Re-authenticate your CloudEdge account {username}",
+        "description": "Sign in again with the account {username}",
         "data": {
           "username": "Email",
           "password": "Password",
@@ -40,11 +28,10 @@
     "error": {
       "cannot_connect": "Failed to connect to CloudEdge API",
       "invalid_auth": "Invalid authentication credentials",
-      "invalid_email": "Enter the email address of your CloudEdge account",
+      "invalid_email": "Enter your account email address",
       "unknown": "Unexpected error occurred",
-      "account_rejected": "Login rejected (1017/1018). Check your credentials, country and original app. Accounts registered in another app may require a separate profile.",
-      "invalid_profile": "Enter all three numeric IDs or leave the profile blank. Check the version and numeric version code.",
-      "unsupported_profile": "This version of pycloudedge does not support custom profiles."
+      "account_rejected": "Login rejected (1017/1018). Check your credentials, country and selected application.",
+      "unsupported_profile": "This version of pycloudedge does not support the selected app. Update the integration."
     },
     "abort": {
       "already_configured": "Account is already configured",

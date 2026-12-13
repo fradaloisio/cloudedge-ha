@@ -264,59 +264,98 @@ def test_account_rejection_points_to_app_and_country_for_setup_and_reauth(code):
     asyncio.run(run())
 
 
-def test_custom_profile_validation_and_storage():
-    from types import SimpleNamespace
+def test_application_dropdown_only_offers_cloudedge_and_cococam():
+    from probatio import to_field_list
+    import voluptuous as vol
+    from homeassistant.helpers import config_validation as cv
     from custom_components.cloudedge.config_flow import STEP_USER_DATA_SCHEMA
+
+    fields = to_field_list(STEP_USER_DATA_SCHEMA, custom_serializer=cv.custom_serializer)
+    assert [field["name"] for field in fields] == ["application", *USER_INPUT]
+    assert fields[0]["default"] == "cloudedge"
+    selector = fields[0]["selector"]["select"]
+    assert selector["mode"] == "dropdown"
+    assert not selector["custom_value"]
+    assert selector["options"] == [
+        {"value": "cloudedge", "label": "CloudEdge"},
+        {"value": "cococam", "label": "Cococam"},
+    ]
+    assert STEP_USER_DATA_SCHEMA(USER_INPUT)["application"] == "cloudedge"
+    with pytest.raises(vol.Invalid):
+        STEP_USER_DATA_SCHEMA({**USER_INPUT, "application": "unknown"})
+    with pytest.raises(vol.Invalid):
+        STEP_USER_DATA_SCHEMA({**USER_INPUT, "app_profile": {"source_app": "82"}})
+
+
+def test_cococam_is_saved_and_reused_for_reauth_and_coordinator(tmp_path):
+    from types import SimpleNamespace
+    import cloudedge
+    from custom_components.cloudedge.config_flow import STEP_USER_DATA_SCHEMA
+    from test_coordinator import make_coordinator
 
     async def run():
         hass = make_hass()
         hass.async_add_executor_job = AsyncMock(side_effect=lambda fn: fn())
         flow = make_flow(hass)
-        ids = {"source_app": "82", "partner_id": "83", "p2p_brand": "84"}
+        preset = getattr(cloudedge, "COCOCAM_PROFILE", SimpleNamespace(
+            source_app="82", partner_id="82", p2p_brand="82", app_version="6.1.1",
+            app_version_code="611", p2p_app_version="6.1.1a8.0.0",
+        ))
+        data = STEP_USER_DATA_SCHEMA({**USER_INPUT, "application": "cococam"})
         with (
+            patch("cloudedge.COCOCAM_PROFILE", preset, create=True),
             patch("cloudedge.CloudEdgeClient") as client,
-            patch("cloudedge.AppProfile", SimpleNamespace, create=True),
         ):
             client.return_value.get_all_devices.return_value = []
-            for invalid in [{"source_app": "82"}, {**ids, "partner_id": "x"}]:
-                result = await flow.async_step_user({**USER_INPUT, "app_profile": invalid})
-                assert result["errors"] == {"base": "invalid_profile"}
-            client.assert_not_called()
-            data = STEP_USER_DATA_SCHEMA({**USER_INPUT, "app_profile": ids})
             result = await flow.async_step_user(data)
-            assert result["data"]["app_profile"] == ids
-            assert result["title"] == "Meari 82/83 (user@example.test)"
-            assert client.call_args.kwargs["app_profile"].p2p_brand == "84"
-            assert flow.unique_id == "user@example.test|82|83"
+            assert result["data"] == data
+            assert result["title"] == "Cococam (user@example.test)"
+            assert flow.unique_id == "user@example.test|82|82"
+            flow._reauth_entry = Mock(entry_id="coco", data=result["data"])
+            result = await flow.async_step_reauth_confirm({"password": "updated"})
+            assert result["reason"] == "reauth_successful"
+            updated = hass.config_entries.async_update_entry.call_args.kwargs["data"]
+            assert updated == {**data, "password": "updated"}
+
+            coordinator = make_coordinator(tmp_path)
+            coordinator.client = None
+            coordinator.config_entry.data = updated
+            client.return_value.session_data = {}
+            with patch.object(coordinator, "_start_mqtt"):
+                await coordinator.async_validate_authentication()
+            assert client.call_count == 3
+            assert all(c.kwargs["app_profile"] is preset for c in client.call_args_list)
+
+            default = make_flow(hass)
+            await default.async_step_user(STEP_USER_DATA_SCHEMA(USER_INPUT))
+            assert default.unique_id == USER_INPUT["username"]
+            assert "app_profile" not in client.call_args.kwargs
     asyncio.run(run())
 
 
-def test_old_library_cannot_silently_use_cloudedge_for_a_custom_app(monkeypatch):
+def test_unsupported_cococam_never_attempts_a_cloudedge_login(monkeypatch):
     import cloudedge
 
     async def run():
-        hass = make_hass()
-        hass.async_add_executor_job = AsyncMock(side_effect=lambda fn: fn())
-        flow = make_flow(hass)
-        profile = {"source_app": "82", "partner_id": "83", "p2p_brand": "84"}
-        monkeypatch.delattr(cloudedge, "AppProfile", raising=False)
+        flow = make_flow(make_hass())
+        monkeypatch.delattr(cloudedge, "COCOCAM_PROFILE", raising=False)
         with patch("cloudedge.CloudEdgeClient") as client:
-            result = await flow.async_step_user({**USER_INPUT, "app_profile": profile})
+            result = await flow.async_step_user({**USER_INPUT, "application": "cococam"})
             assert result["errors"] == {"base": "unsupported_profile"}
+            field = next(k for k in result["data_schema"].schema if k == "application")
+            assert field.description["suggested_value"] == "cococam"
             client.assert_not_called()
     asyncio.run(run())
 
 
-@pytest.mark.parametrize("versions", [{}, {"app_version": "6.2.8", "app_version_code": "643"}])
-def test_explicit_cloudedge_ids_preserve_original_entry_and_session_identity(versions):
-    async def run():
-        flow = make_flow(make_hass())
-        ids = {"source_app": "8", "partner_id": "8", "p2p_brand": "77", **versions}
-        with patch("custom_components.cloudedge.config_flow.validate_input",
-                   AsyncMock(return_value={"title": "Account"})) as validate:
-            result = await flow.async_step_user({**USER_INPUT, "app_profile": ids})
-        assert flow.unique_id == USER_INPUT["username"]
-        assert result["data"] == USER_INPUT
-        validate.assert_awaited_once_with(flow.hass, USER_INPUT)
+def test_legacy_manual_profiles_are_still_resolved():
+    from types import SimpleNamespace
+    from custom_components.cloudedge.app_profile import profile_kwargs
 
-    asyncio.run(run())
+    assert profile_kwargs(USER_INPUT) == {}
+    ids = {"source_app": "8", "partner_id": "8", "p2p_brand": "77"}
+    for versions in ({}, {"app_version": "6.2.8", "app_version_code": "643"}):
+        assert profile_kwargs({"app_profile": {**ids, **versions}}) == {}
+    manual = {"source_app": "82", "partner_id": "83", "p2p_brand": "84"}
+    with patch("cloudedge.AppProfile", SimpleNamespace, create=True):
+        assert profile_kwargs({"app_profile": manual})["app_profile"] == SimpleNamespace(**manual)

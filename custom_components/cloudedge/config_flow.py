@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import logging
 import os
-import re
 import tempfile
 import uuid
 from typing import Any
@@ -12,14 +11,15 @@ import voluptuous as vol
 
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.data_entry_flow import FlowResult, section
+from homeassistant.data_entry_flow import FlowResult
+from homeassistant.helpers.selector import SelectSelector, SelectSelectorConfig, SelectSelectorMode
 from homeassistant.exceptions import HomeAssistantError
 
 from .app_profile import (
-    APP_IDS,
-    CONF_APP_PROFILE,
+    APPLICATIONS,
+    CLOUDEDGE,
+    CONF_APPLICATION,
     UnsupportedProfile,
-    is_default_profile,
     profile_kwargs,
 )
 from .const import (
@@ -42,10 +42,14 @@ from .options import entry_options
 
 _LOGGER = logging.getLogger(__name__)
 
-_PROFILE_FIELDS = (*APP_IDS, "app_version", "app_version_code")
-
 STEP_USER_DATA_SCHEMA = vol.Schema(
     {
+        vol.Required(CONF_APPLICATION, default=CLOUDEDGE): SelectSelector(
+            SelectSelectorConfig(
+                options=[{"value": key, "label": name} for key, name in APPLICATIONS.items()],
+                mode=SelectSelectorMode.DROPDOWN,
+            )
+        ),
         vol.Required(CONF_USERNAME): str,
         vol.Required(CONF_PASSWORD): str,
         vol.Optional(CONF_COUNTRY_CODE, default=DEFAULT_COUNTRY_CODE): vol.In(
@@ -56,10 +60,6 @@ STEP_USER_DATA_SCHEMA = vol.Schema(
         ),
         vol.Optional(CONF_REFRESH_INTERVAL, default=DEFAULT_REFRESH_INTERVAL): vol.All(
             vol.Coerce(int), vol.Range(min=1, max=60)
-        ),
-        vol.Optional(CONF_APP_PROFILE): section(
-            vol.Schema({vol.Optional(key): str for key in _PROFILE_FIELDS}),
-            {"collapsed": True},
         ),
     }
 )
@@ -136,7 +136,7 @@ async def validate_input(hass: HomeAssistant, data: dict[str, Any]) -> dict[str,
 
         # Return info that will be stored in the config entry
         return {
-            "title": f"CloudEdge ({username})",
+            "title": f"{APPLICATIONS[data.get(CONF_APPLICATION, CLOUDEDGE)]} ({username})",
             "device_count": device_count,
         }
 
@@ -182,40 +182,24 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             user_input = {
                 **user_input, CONF_USERNAME: user_input[CONF_USERNAME].strip()
             }
-            profile = {
-                key: value.strip()
-                for key, value in user_input.pop(CONF_APP_PROFILE, {}).items()
-                if value.strip()
-            }
-            if profile:
-                if not all(key in profile for key in APP_IDS) or any(
-                    not re.fullmatch(
-                        r"[a-zA-Z0-9._-]{1,32}" if key == "app_version" else r"[0-9]{1,10}",
-                        value,
-                    )
-                    for key, value in profile.items()
-                ):
-                    return self._show_user_form({"base": "invalid_profile"})
-                if is_default_profile(profile):
-                    profile = {}
-                else:
-                    user_input[CONF_APP_PROFILE] = profile
+            try:
+                profile = profile_kwargs(user_input).get("app_profile")
+            except UnsupportedProfile:
+                return self._show_user_form({"base": "unsupported_profile"}, user_input)
             # Duplicate check BEFORE logging in: a validation login kills
             # the active CloudEdge session (one session per account), so
             # don't pay that price for an account that is already set up.
             identity = user_input[CONF_USERNAME].lower()
-            if profile and (profile["source_app"], profile["partner_id"]) != ("8", "8"):
-                identity += f'|{profile["source_app"]}|{profile["partner_id"]}'
+            if profile is not None:
+                # Match the identity previously used for manual Cococam entries.
+                identity += f"|{profile.source_app}|{profile.partner_id}"
             await self.async_set_unique_id(identity)
             self._abort_if_unique_id_configured()
 
             try:
                 info = await validate_input(self.hass, user_input)
 
-                title = info["title"]
-                if profile:
-                    title = f'Meari {profile["source_app"]}/{profile["partner_id"]} ({user_input[CONF_USERNAME]})'
-                return self.async_create_entry(title=title, data=user_input)
+                return self.async_create_entry(title=info["title"], data=user_input)
             except CannotConnect:
                 errors["base"] = "cannot_connect"
             except InvalidEmail:
@@ -230,12 +214,19 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 _LOGGER.exception("Unexpected exception")
                 errors["base"] = "unknown"
 
-        return self._show_user_form(errors)
+        return self._show_user_form(errors, user_input)
 
-    def _show_user_form(self, errors: dict[str, str]) -> FlowResult:
+    def _show_user_form(
+        self, errors: dict[str, str], user_input: dict[str, Any] | None
+    ) -> FlowResult:
+        schema = STEP_USER_DATA_SCHEMA
+        if user_input and user_input.get(CONF_APPLICATION) in APPLICATIONS:
+            schema = self.add_suggested_values_to_schema(
+                schema, {CONF_APPLICATION: user_input[CONF_APPLICATION]}
+            )
         return self.async_show_form(
             step_id="user",
-            data_schema=STEP_USER_DATA_SCHEMA,
+            data_schema=schema,
             errors=errors,
             description_placeholders={
                 "refresh_interval_min": "1",

@@ -74,26 +74,19 @@ search for **CloudEdge** and enter the account's email, password and country.
 
 ### Which app should I select?
 
-Use the app that registered the account. A doorbell sold under a different
-brand can still use a CloudEdge account. The camera factory, model, country
-and phone prefix do not determine the profile.
+In **Application**, choose the app you used to register the account.
+The camera brand and country do not determine the app.
 
-- **CloudEdge** users leave **Other Meari app** empty, including those in
-  Brazil with BR and +55. No change is required for existing entries.
-- **Other Meari apps** are experimental. Enter the three verified IDs from
-  the original app. The source app ID selects the app for cloud requests,
-  the partner ID is used for discovery and MQTT/OpenAPI configuration,
-  and the P2P brand ID is used for live streaming. The two optional version
-  fields default to the CloudEdge app versions. The entry title shows the
-  source app and partner IDs so you can distinguish accounts.
-- Login errors 1017 and 1018 alone do not identify the cause. The integration
-  never tries profiles automatically. Fondail's IDs still need confirmation.
+- **CloudEdge** is the default. Existing accounts keep their settings.
+- **Cococam** is experimental. It uses the account and live streaming settings
+  from [pycloudedge PR #6](https://github.com/fradaloisio/pycloudedge/pull/6).
+  No technical IDs are required.
 
-The profile is saved with each account and reused during reauthentication.
-Each entry has a separate session cache. Adding the same account again with
-a different app profile can invalidate the first session if both apps share
-the same account backend. During development, custom profiles require the
-local library checkout. The published 0.2.0 library only supports CloudEdge.
+The selected app is saved per account and reused for reauthentication.
+Existing manual profiles remain usable. Login errors 1017 and 1018 alone
+cannot identify the app, so the integration never tries another app automatically.
+Cococam requires the updated library from the adjacent development checkout.
+The published 0.2.0 library only supports CloudEdge.
 
 To change the options later, open the CloudEdge integration there and select
 **Configure**. Saving a change reloads the integration.
