@@ -398,6 +398,7 @@ class CloudEdgeStreamBridge:
         self._audio_frames = 0
         self._audio_bytes = 0
         self._last_audio_at = 0.0
+        self._last_audio_signal_at = 0.0
         self._last_error: str | None = None
         self._failure_cooldown_until = 0.0
         self._consecutive_stream_failures = 0
@@ -526,6 +527,19 @@ class CloudEdgeStreamBridge:
                 active_profile = STREAM_PROFILE_SUBSTREAM
             else:
                 active_profile = STREAM_PROFILE_MAIN
+            audio_active = bool(self._last_audio_at and now - self._last_audio_at < 5.0)
+            if not self._audio_enabled:
+                audio_state = "disabled"
+            elif state != "streaming":
+                audio_state = "idle"
+            elif not self._audio_fifo_path:
+                audio_state = "unavailable"
+            elif not audio_active:
+                audio_state = "no_frames"
+            elif self._last_audio_signal_at and now - self._last_audio_signal_at < 5.0:
+                audio_state = "receiving"
+            else:
+                audio_state = "silence"
             return {
                 "stream_profile": self._stream_profile,
                 "stream_profile_active": active_profile,
@@ -551,10 +565,8 @@ class CloudEdgeStreamBridge:
                 "stream_audio_codec": "pcm_mulaw/8000" if self._audio_enabled else None,
                 "stream_audio_frames": self._audio_frames,
                 "stream_audio_bytes": self._audio_bytes,
-                "stream_audio_active": bool(
-                    self._last_audio_at
-                    and time.monotonic() - self._last_audio_at < 5.0
-                ),
+                "stream_audio_active": audio_active,
+                "stream_audio_state": audio_state,
                 "stream_last_error": self._last_error,
                 "stream_retry_cooldown": round(cooldown, 1),
                 # Seconds a battery camera still rests after its live view limit.
@@ -899,6 +911,7 @@ class CloudEdgeStreamBridge:
                 self._audio_frames = 0
                 self._audio_bytes = 0
                 self._last_audio_at = 0.0
+                self._last_audio_signal_at = 0.0
                 self._last_error = None
             self._worker_thread = threading.Thread(
                 target=self._stream_worker,
@@ -1850,6 +1863,9 @@ class CloudEdgeStreamBridge:
                         self._audio_frames += 1
                         self._audio_bytes += len(audio_data)
                         self._last_audio_at = time.monotonic()
+                        # µ-law has two encodings of digital zero.
+                        if audio_data.strip(b"\xff\x7f"):
+                            self._last_audio_signal_at = self._last_audio_at
                     with self._audio_buffer_lock:
                         self._audio_buffer.extend(audio_data)
                         excess = len(self._audio_buffer) - _AUDIO_BUFFER_MAX_BYTES
@@ -2228,6 +2244,7 @@ class CloudEdgeStreamManager:
             "stream_audio_frames": 0,
             "stream_audio_bytes": 0,
             "stream_audio_active": False,
+            "stream_audio_state": "idle" if _AUDIO_ENABLED and self._options.audio else "disabled",
         }
 
     def stop_all(self) -> None:

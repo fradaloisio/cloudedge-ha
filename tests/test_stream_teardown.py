@@ -375,3 +375,16 @@ def test_audio_fifo_directory_is_removed_when_the_fifo_cannot_be_created(monkeyp
     assert [Path(path).parent.parent for path in attempts] == [tmp_path]
     # ...and that directory is gone.
     assert list(tmp_path.iterdir()) == []
+
+
+def test_audio_diagnostics_distinguish_missing_frames_and_silence():
+    bridge = make_bridge()
+    assert bridge.diagnostics()["stream_audio_state"] == "idle"
+    bridge._stream_state = "streaming"
+    assert bridge.diagnostics()["stream_audio_state"] == "unavailable"
+    bridge._audio_fifo_path = "/test"
+    assert bridge.diagnostics()["stream_audio_state"] == "no_frames"
+    bridge._last_audio_at = time.monotonic()
+    assert bridge.diagnostics()["stream_audio_state"] == "silence"
+    bridge._last_audio_signal_at = bridge._last_audio_at
+    assert bridge.diagnostics()["stream_audio_state"] == "receiving"

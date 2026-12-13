@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import io
 import logging
 import os
 import re
@@ -26,6 +27,7 @@ from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady,
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
+from .app_profile import profile_kwargs
 from .const import (
     DOMAIN,
     CONF_USERNAME,
@@ -45,6 +47,7 @@ PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,
     Platform.BUTTON,
     Platform.CAMERA,
+    Platform.IMAGE,
     Platform.SELECT,
     Platform.SENSOR,
     Platform.SWITCH,
@@ -208,6 +211,7 @@ class CloudEdgeCoordinator(DataUpdateCoordinator):
         # stealing the broker session (same client id) from the new entry.
         self._mqtt_lock = threading.Lock()
         self._mqtt_closed = False
+        self._alarm_tasks: dict[str, asyncio.Task[None]] = {}
         # Guards _fetch_data: a coordinator-level timeout abandons the
         # executor thread but cannot cancel it, so a slow fetch must never
         # overlap the next attempt and race on client/session state.
@@ -256,6 +260,7 @@ class CloudEdgeCoordinator(DataUpdateCoordinator):
                     phone_code=self.phone_code,
                     debug=False,  # pycloudedge debug dumps raw API traffic (tokens) to logs
                     session_cache_file=self._session_cache_path(),
+                    **profile_kwargs(self.config_entry.data),
                     # The OpenAPI state drives Connection Status, so a LAN
                     # ping adds nothing: a sleeping camera rarely answers
                     # (pycloudedge <= 0.1.11 then overrides the cloud's
@@ -395,6 +400,7 @@ class CloudEdgeCoordinator(DataUpdateCoordinator):
                 evt_type,
                 is_motion,
                 extra.get("url", ""),
+                extra.get("licenseID"),
             )
 
         def _on_connect() -> None:
@@ -426,8 +432,11 @@ class CloudEdgeCoordinator(DataUpdateCoordinator):
         evt_type: int,
         is_motion: bool,
         alarm_url: str,
+        licence_id: str | None = None,
     ) -> None:
         """Apply an MQTT push event to coordinator data (event loop only)."""
+        if self._mqtt_closed:
+            return
         matched_sn: str | None = None
         matched_name: str | None = None
 
@@ -446,61 +455,97 @@ class CloudEdgeCoordinator(DataUpdateCoordinator):
                 matched_name = updated.get("name", sn)
                 break
 
-        # Push coordinator update (drives binary_sensor, sensor, camera, etc.)
+        event = {
+            "device_id": device_id,
+            "serial_number": matched_sn or "",
+            "device_name": matched_name or "",
+            "event_type": evt_name,
+            "event_code": evt_type,
+            "is_motion": is_motion,
+        }
+        # Register before notifying listeners so an immediate snapshot request
+        # can wait for this alarm. A newer photo supersedes an unfinished one.
         if matched_sn is not None:
+            if alarm_url:
+                previous = self._alarm_tasks.get(matched_sn)
+                if previous:
+                    previous.cancel()
+                task = self.hass.async_create_task(
+                    self._async_fetch_alarm_image(
+                        alarm_url, matched_sn, event, licence_id
+                    ),
+                    eager_start=False,
+                )
+                self._alarm_tasks[matched_sn] = task
+
+                def _finished(done: asyncio.Task) -> None:
+                    if self._alarm_tasks.get(matched_sn) is done:
+                        del self._alarm_tasks[matched_sn]
+
+                task.add_done_callback(_finished)
             self._async_set_runtime_data(new_data)
 
-        # Download and decrypt the alarm snapshot without blocking the loop
-        if alarm_url and matched_sn:
-            self.hass.async_create_task(
-                self._async_fetch_alarm_image(alarm_url, matched_sn, matched_name)
-            )
-
-        # Fire a Home Assistant event so users can build automations
         self.hass.bus.async_fire(
-            f"{DOMAIN}_event",
-            {
-                "device_id": device_id,
-                "serial_number": matched_sn or "",
-                "device_name": matched_name or "",
-                "event_type": evt_name,
-                "event_code": evt_type,
-                "is_motion": is_motion,
-                "alarm_image_url": alarm_url,
-            },
+            f"{DOMAIN}_event", {**event, "alarm_image_url": alarm_url}
         )
 
-    async def _async_fetch_alarm_image(
-        self, alarm_url: str, matched_sn: str, matched_name: str | None
-    ) -> None:
-        """Fetch and decrypt an alarm snapshot in the executor."""
-        try:
-            from cloudedge.image_decrypt import decrypt_jpgx3_from_url
+    async def async_wait_for_alarm_image(self, serial: str) -> None:
+        """Give a pending download a head start without cancelling it on timeout."""
+        # A burst can supersede the download while we wait. Share the same
+        # deadline across all replacements and never cancel a shared fetch.
+        deadline = self.hass.loop.time() + 3
+        while (task := self._alarm_tasks.get(serial)) and not task.done():
+            remaining = deadline - self.hass.loop.time()
+            if remaining <= 0:
+                break
+            await asyncio.wait({task}, timeout=remaining)
 
-            # Some doorbells send a burst as comma-separated signed URLs.
-            # A comma within the image path or query belongs to that URL.
-            first_url = re.split(r",\s*(?=https?://)", alarm_url, maxsplit=1)[0]
-            jpeg = await self.hass.async_add_executor_job(
-                decrypt_jpgx3_from_url, first_url, matched_sn
-            )
-        except Exception as exc:
-            _LOGGER.debug("Alarm image decrypt failed: %s", exc)
-            return
-        if not jpeg:
+    async def _async_fetch_alarm_image(
+        self, alarm_url: str, matched_sn: str, event: dict[str, Any],
+        licence_id: str | None = None,
+    ) -> None:
+        """Publish only a decodable JPEG, before signaling automations."""
+        def _download() -> bytes | None:
+            from PIL import Image
+            from cloudedge.image_decrypt import decrypt_jpgx3_from_url, verify_licence_for_url
+
+            # Intercoms may send a licence distinct from the inventory serial.
+            # Only change the key when the signed photo name confirms it.
+            candidates = [licence_id]
+            if len(matched_sn) == 9:
+                candidates.append(matched_sn.zfill(20))
+
+            # Try up to three photos in a burst. Preserve signed query commas.
+            for url in re.split(r",\s*(?=https?://)", alarm_url, maxsplit=3)[:3]:
+                try:
+                    key = next(
+                        (value for value in candidates
+                         if value and verify_licence_for_url(url, value)),
+                        matched_sn,
+                    )
+                    data = decrypt_jpgx3_from_url(url, key)
+                    if data:
+                        with Image.open(io.BytesIO(data), formats=["JPEG"]) as image:
+                            image.load()
+                        return data
+                except Exception as exc:
+                    # Download exceptions can contain signed URLs.
+                    _LOGGER.debug("Alarm image unavailable (%s)", type(exc).__name__)
+            return None
+
+        jpeg = await self.hass.async_add_executor_job(_download)
+        if not jpeg or self._mqtt_closed:
             return
 
         new_data = dict(self.data or {})
         dev_data = new_data.get(matched_sn)
         if not dev_data:
             return
-        updated = dict(dev_data)
-        updated["last_alarm_image"] = jpeg
-        updated["last_alarm_time"] = time.time()
-        new_data[matched_sn] = updated
-        _LOGGER.info(
-            "Alarm snapshot decrypted for %s (%d bytes)", matched_name, len(jpeg)
-        )
+        new_data[matched_sn] = {
+            **dev_data, "last_alarm_image": jpeg, "last_alarm_time": time.time()
+        }
         self._async_set_runtime_data(new_data)
+        self.hass.bus.async_fire(f"{DOMAIN}_alarm_image_ready", event)
 
     def _stop_mqtt(self) -> None:
         """Stop the MQTT listener; a later _start_mqtt may start a new one."""
@@ -515,7 +560,15 @@ class CloudEdgeCoordinator(DataUpdateCoordinator):
         """Stop MQTT for good (unload, failed setup, Home Assistant stop)."""
         with self._mqtt_lock:
             self._mqtt_closed = True
+        if not self.hass.loop.is_closed():
+            self.hass.loop.call_soon_threadsafe(self._cancel_alarm_tasks)
         self._stop_mqtt()
+
+    @callback
+    def _cancel_alarm_tasks(self) -> None:
+        for task in self._alarm_tasks.values():
+            task.cancel()
+        self._alarm_tasks.clear()
 
     def _authenticate_client(self, *, force_refresh: bool = False) -> bool:
         """Authenticate and keep MQTT credentials aligned with the session."""
@@ -686,6 +739,7 @@ class CloudEdgeCoordinator(DataUpdateCoordinator):
                     phone_code=self.phone_code,
                     debug=False,  # pycloudedge debug dumps raw API traffic (tokens) to logs
                     session_cache_file=self._session_cache_path(),
+                    **profile_kwargs(self.config_entry.data),
                     enable_network_ping=False,  # see async_validate_authentication
                 )
 

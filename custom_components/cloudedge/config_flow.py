@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import tempfile
 import uuid
 from typing import Any
@@ -11,9 +12,10 @@ import voluptuous as vol
 
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.data_entry_flow import FlowResult
+from homeassistant.data_entry_flow import FlowResult, section
 from homeassistant.exceptions import HomeAssistantError
 
+from .app_profile import APP_IDS, CONF_APP_PROFILE, UnsupportedProfile, profile_kwargs
 from .const import (
     DOMAIN,
     CONF_USERNAME,
@@ -34,6 +36,8 @@ from .options import entry_options
 
 _LOGGER = logging.getLogger(__name__)
 
+_PROFILE_FIELDS = (*APP_IDS, "app_version", "app_version_code")
+
 STEP_USER_DATA_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_USERNAME): str,
@@ -46,6 +50,10 @@ STEP_USER_DATA_SCHEMA = vol.Schema(
         ),
         vol.Optional(CONF_REFRESH_INTERVAL, default=DEFAULT_REFRESH_INTERVAL): vol.All(
             vol.Coerce(int), vol.Range(min=1, max=60)
+        ),
+        vol.Optional(CONF_APP_PROFILE): section(
+            vol.Schema({vol.Optional(key): str for key in _PROFILE_FIELDS}),
+            {"collapsed": True},
         ),
     }
 )
@@ -96,6 +104,7 @@ async def validate_input(hass: HomeAssistant, data: dict[str, Any]) -> dict[str,
                 phone_code=phone_code,
                 debug=False,  # pycloudedge debug dumps raw API traffic (tokens) to logs
                 session_cache_file=tmp_cache,
+                **profile_kwargs(data),
                 # Only the device count is needed: no config read and LAN
                 # ping per device (the coordinator never pings either).
                 enable_network_ping=False,
@@ -125,12 +134,14 @@ async def validate_input(hass: HomeAssistant, data: dict[str, Any]) -> dict[str,
             "device_count": device_count,
         }
 
-    except InvalidAuth:
+    except (InvalidAuth, UnsupportedProfile):
         raise
     except ValidationError as e:
         # The library checks the email format before any request.
         raise InvalidEmail("Invalid email address") from e
     except AuthenticationError as e:
+        if str(e.details.get("error_code")) in {"1017", "1018"}:
+            raise AccountRejected("Check account, region and original app") from e
         _LOGGER.error("Authentication failed: %s", e)
         raise InvalidAuth("Authentication failed") from e
     except CloudEdgeError as e:
@@ -165,10 +176,31 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             user_input = {
                 **user_input, CONF_USERNAME: user_input[CONF_USERNAME].strip()
             }
+            profile = {
+                key: value.strip()
+                for key, value in user_input.pop(CONF_APP_PROFILE, {}).items()
+                if value.strip()
+            }
+            if profile:
+                if not all(key in profile for key in APP_IDS) or any(
+                    not re.fullmatch(
+                        r"[a-zA-Z0-9._-]{1,32}" if key == "app_version" else r"[0-9]{1,10}",
+                        value,
+                    )
+                    for key, value in profile.items()
+                ):
+                    return self.async_show_form(
+                        step_id="user", data_schema=STEP_USER_DATA_SCHEMA,
+                        errors={"base": "invalid_profile"},
+                    )
+                user_input[CONF_APP_PROFILE] = profile
             # Duplicate check BEFORE logging in: a validation login kills
             # the active CloudEdge session (one session per account), so
             # don't pay that price for an account that is already set up.
-            await self.async_set_unique_id(user_input[CONF_USERNAME].lower())
+            identity = user_input[CONF_USERNAME].lower()
+            if profile and (profile["source_app"], profile["partner_id"]) != ("8", "8"):
+                identity += f'|{profile["source_app"]}|{profile["partner_id"]}'
+            await self.async_set_unique_id(identity)
             self._abort_if_unique_id_configured()
 
             try:
@@ -179,6 +211,10 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 errors["base"] = "cannot_connect"
             except InvalidEmail:
                 errors[CONF_USERNAME] = "invalid_email"
+            except AccountRejected:
+                errors["base"] = "account_rejected"
+            except UnsupportedProfile:
+                errors["base"] = "unsupported_profile"
             except InvalidAuth:
                 errors["base"] = "invalid_auth"
             except Exception:  # pylint: disable=broad-except
@@ -221,6 +257,10 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 await validate_input(self.hass, data)
             except CannotConnect:
                 errors["base"] = "cannot_connect"
+            except AccountRejected:
+                errors["base"] = "account_rejected"
+            except UnsupportedProfile:
+                errors["base"] = "unsupported_profile"
             except InvalidAuth:
                 errors["base"] = "invalid_auth"
             except Exception:  # pylint: disable=broad-except
@@ -266,6 +306,10 @@ class CannotConnect(HomeAssistantError):
 
 class InvalidAuth(HomeAssistantError):
     """Error to indicate there is invalid auth."""
+
+
+class AccountRejected(InvalidAuth):
+    """The API rejected the login without identifying the cause."""
 
 
 class InvalidEmail(InvalidAuth):

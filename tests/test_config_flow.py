@@ -238,3 +238,69 @@ def test_validation_counts_devices_without_pinging_them():
         assert client_type.call_args.kwargs["enable_network_ping"] is False
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("code", [1018, "1017"])
+def test_account_rejection_points_to_app_and_country_for_setup_and_reauth(code):
+    from cloudedge.exceptions import AuthenticationError
+
+    async def run():
+        hass = make_hass()
+        hass.async_add_executor_job = AsyncMock(side_effect=lambda fn: fn())
+        data = {**USER_INPUT, "country_code": "BR", "phone_code": "+55"}
+        flow = make_flow(hass)
+        with patch("cloudedge.CloudEdgeClient") as client:
+            client.return_value.authenticate.side_effect = AuthenticationError(
+                "Unknown error", details={"error_code": code}
+            )
+            result = await flow.async_step_user(data)
+            assert result["errors"] == {"base": "account_rejected"}
+            assert client.call_args.kwargs["phone_code"] == "+55"
+            assert "app_profile" not in client.call_args.kwargs
+            flow._reauth_entry = Mock(data=data)
+            result = await flow.async_step_reauth_confirm({"password": "new"})
+            assert result["errors"] == {"base": "account_rejected"}
+        hass.config_entries.async_update_entry.assert_not_called()
+    asyncio.run(run())
+
+
+def test_custom_profile_validation_and_storage():
+    from types import SimpleNamespace
+    from custom_components.cloudedge.config_flow import STEP_USER_DATA_SCHEMA
+
+    async def run():
+        hass = make_hass()
+        hass.async_add_executor_job = AsyncMock(side_effect=lambda fn: fn())
+        flow = make_flow(hass)
+        ids = {"source_app": "82", "partner_id": "83", "p2p_brand": "84"}
+        with (
+            patch("cloudedge.CloudEdgeClient") as client,
+            patch("cloudedge.AppProfile", SimpleNamespace, create=True),
+        ):
+            client.return_value.get_all_devices.return_value = []
+            for invalid in [{"source_app": "82"}, {**ids, "partner_id": "x"}]:
+                result = await flow.async_step_user({**USER_INPUT, "app_profile": invalid})
+                assert result["errors"] == {"base": "invalid_profile"}
+            client.assert_not_called()
+            data = STEP_USER_DATA_SCHEMA({**USER_INPUT, "app_profile": ids})
+            result = await flow.async_step_user(data)
+            assert result["data"]["app_profile"] == ids
+            assert client.call_args.kwargs["app_profile"].p2p_brand == "84"
+            assert flow.unique_id == "user@example.test|82|83"
+    asyncio.run(run())
+
+
+def test_old_library_cannot_silently_use_cloudedge_for_a_custom_app(monkeypatch):
+    import cloudedge
+
+    async def run():
+        hass = make_hass()
+        hass.async_add_executor_job = AsyncMock(side_effect=lambda fn: fn())
+        flow = make_flow(hass)
+        profile = {"source_app": "82", "partner_id": "83", "p2p_brand": "84"}
+        monkeypatch.delattr(cloudedge, "AppProfile", raising=False)
+        with patch("cloudedge.CloudEdgeClient") as client:
+            result = await flow.async_step_user({**USER_INPUT, "app_profile": profile})
+            assert result["errors"] == {"base": "unsupported_profile"}
+            client.assert_not_called()
+    asyncio.run(run())

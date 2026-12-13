@@ -72,6 +72,14 @@ a warning when it detects this setup.
 After the restart, go to **Settings → Devices & services → Add integration**,
 search for **CloudEdge** and enter the account's email, password and country.
 
+Leave **Other Meari app** empty for CloudEdge, including Brazilian
+accounts with BR and +55. Login errors 1017 and 1018 alone do not identify
+the cause. Check which app originally registered the account. To test a
+different app with the development build of `pycloudedge`, enter its verified
+source app, partner and P2P brand IDs. App version and version code are
+optional. Fondail's IDs still need confirmation. The published library pinned
+in the manifest (0.2.0) supports the default profile only.
+
 To change the options later, open the CloudEdge integration there and select
 **Configure**. Saving a change reloads the integration.
 
@@ -108,6 +116,10 @@ triggers:
     event_data:
       is_motion: true
 ```
+
+For photo notifications, use [the alarm image example](#notify-with-the-alarm-photo).
+The immediate event can precede the download. Its signed URL may expire and
+should be kept private.
 
 ## Enable Debug Logging
 
@@ -146,6 +158,14 @@ takes a few seconds. While Home Assistant waits, the camera snapshot shows a
 language-neutral animated loading indicator.
 Incoming G.711 camera audio is included in the live stream as browser-compatible
 AAC mono audio, unless it is turned off in the options.
+
+If playback is silent, unmute the player and check `stream_audio_state` in
+the camera attributes while streaming. It reports `disabled` when the option
+is off, `unavailable` when the audio pipe could not be created and `idle`
+outside a live view. Over the last five seconds, `no_frames` means the camera
+delivered no audio, `silence` means all samples were digital zero and
+`receiving` means at least one sample was nonzero. An AAC track alone can
+contain silence inserted by the integration to keep playback in sync.
 
 ### Battery cameras
 
@@ -236,6 +256,13 @@ and pair the camera again if you published them.
 
 ## Status, snapshots and startup
 
+- Ambient temperature (parameter `1008`) converts integer millidegrees to
+  degrees Celsius. The original reading remains in `raw_value`. This does
+  not change the device temperature (`1012`), humidity or historical data.
+- The **Last alarm** image entity holds the most recent valid JPEG in memory
+  until reload or restart. The camera preview waits up to three seconds for
+  a pending alarm photo and uses it for up to an hour when idle. Without a
+  photo the camera may show the product icon.
 - The `Connection Status` sensor follows the CloudEdge cloud status: a
   sleeping battery camera reads `dormancy`. Earlier versions showed `offline`
   for sleeping cameras from the second refresh on, so automations triggered by
@@ -316,42 +343,39 @@ One of the main goals of this integration is making CloudEdge cameras useful ins
 In a typical setup you will use:
 
 - `binary_sensor.*_motion` entities as triggers
-- `camera.*` entities to attach the latest snapshot to a notification
+- `image.*` entities to attach the last alarm photo to a notification
 - `switch.*_motion_detection` entities to enable or disable motion detection
 
 Replace the example entity IDs and notification service below with your own names from Developer Tools.
 
-### Notify when a camera detects motion
+### Notify with the alarm photo
 
-This example sends a mobile notification and includes the latest CloudEdge camera snapshot.
+Use the serial number shown on the camera entity and the actual **Last alarm**
+entity ID from your installation. The Companion App retrieves the JPEG through
+Home Assistant. No camera wake or new live stream is needed.
 
 ```yaml
-alias: CloudEdge alerts
-description: ""
+alias: CloudEdge alarm photo
 triggers:
-  - trigger: state
-    entity_id:
-      - binary_sensor.balcony_motion
-      - binary_sensor.garage_motion
-    to: "on"
-
-variables:
-  camera_map:
-    binary_sensor.balcony_motion: camera.balcony_balcony
-    binary_sensor.garage_motion: camera.garage_garage
-  camera_entity: "{{ camera_map[trigger.entity_id] }}"
-  name: "{{ trigger.to_state.name | default(trigger.entity_id) }}"
-
+  - trigger: event
+    event_type: cloudedge_alarm_image_ready
+    event_data:
+      serial_number: "YOUR_CAMERA_SERIAL"
 actions:
   - action: notify.mobile_app_XXX
     data:
-      title: "Alert triggered {{ name }}"
-      message: "Alert triggered {{ name }}"
+      title: "{{ trigger.event.data.device_name }}"
+      message: "{{ trigger.event.data.event_type }}"
       data:
-        image: "/api/camera_proxy/{{ camera_entity }}"
-
-mode: single
+        image: "/api/image_proxy/image.balcony_last_alarm"
+mode: queued
 ```
+
+This event fires only when a valid JPEG is available. It carries the same
+device and event metadata as `cloudedge_event`, without the signed URL.
+The entity always serves the latest photo, so a newer alarm can replace the
+image before a phone downloads it. If you also need alerts for events
+without a photo, keep a separate `cloudedge_event` automation.
 
 ### Away From Home example
 

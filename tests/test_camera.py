@@ -146,3 +146,146 @@ def test_removed_camera_stops_its_home_assistant_stream(tmp_path):
         assert preferences.preload_stream is True
 
     asyncio.run(run())
+
+
+def test_push_snapshot_waits_for_decryption_and_notifies_after_publication(tmp_path):
+    from custom_components.cloudedge.image import CloudEdgeAlarmImage
+    from test_coordinator import _jpeg
+
+    async def run():
+        coordinator = make_coordinator(tmp_path)
+        info = {"name": "Doorbell", "type_id": 4, "device_id": "id"}
+        coordinator.data = {"sn": info}
+        camera = CloudEdgeCamera(coordinator, "sn", info)
+        image = CloudEdgeAlarmImage(coordinator, "sn", info)
+        assert image.image_last_updated is None
+        assert await image.async_image() is None
+        received = []
+        gate = asyncio.Event()
+        jpeg = _jpeg()
+
+        async def delayed(job):
+            await gate.wait()
+            return job()
+
+        def event(name, data):
+            received.append((name, data, image.image_last_updated))
+
+        url = "https://images.example/signed.jpg"
+        with (
+            patch.object(coordinator.hass, "async_add_executor_job", delayed),
+            patch.object(type(coordinator.hass.bus), "async_fire", side_effect=event),
+            patch("cloudedge.image_decrypt.decrypt_jpgx3_from_url", return_value=jpeg),
+        ):
+            coordinator._async_handle_push_event("id", "motion", 1, True, url)
+            snapshot = asyncio.create_task(camera.async_camera_image())
+            await asyncio.sleep(0)
+            assert not snapshot.done()
+            assert [e[0] for e in received] == ["cloudedge_event"]
+            gate.set()
+            assert await snapshot == jpeg
+            assert await image.async_image() == jpeg
+            assert received[1][0] == "cloudedge_alarm_image_ready"
+            assert received[1][1]["serial_number"] == "sn"
+            assert "alarm_image_url" not in received[1][1]
+            assert received[1][2] == image.image_last_updated is not None
+            coordinator.data["sn"]["last_alarm_time"] -= 3601
+            assert await camera.async_camera_image() is None
+            assert await image.async_image() == jpeg
+    asyncio.run(run())
+
+
+def test_corrupt_alarm_cannot_replace_the_last_photo_or_fire_ready(tmp_path):
+    from test_coordinator import _jpeg
+
+    async def run():
+        coordinator = make_coordinator(tmp_path)
+        coordinator.data = {"sn": {"name": "Camera", "device_id": "id"}}
+        jpeg = _jpeg()
+        url = "https://images.example/1.jpg"
+        with (
+            patch.object(type(coordinator.hass.bus), "async_fire") as fire,
+            patch("cloudedge.image_decrypt.decrypt_jpgx3_from_url",
+                  side_effect=[b"<html>", jpeg, jpeg[:40]]),
+        ):
+            coordinator._async_handle_push_event("id", "visitor", 2, False, url + "," + url)
+            await coordinator.async_wait_for_alarm_image("sn")
+            assert coordinator.data["sn"]["last_alarm_image"] == jpeg
+            timestamp = coordinator.data["sn"]["last_alarm_time"]
+            coordinator._async_handle_push_event("id", "visitor", 2, False, url)
+            await coordinator.async_wait_for_alarm_image("sn")
+            assert coordinator.data["sn"]["last_alarm_time"] == timestamp
+            assert [c.args[0] for c in fire.call_args_list] == [
+                "cloudedge_event", "cloudedge_alarm_image_ready", "cloudedge_event"
+            ]
+    asyncio.run(run())
+
+
+def test_intercom_uses_licence_confirmed_by_snapshot_name(tmp_path):
+    import hashlib
+    from test_coordinator import _jpeg
+
+    async def run():
+        coordinator = make_coordinator(tmp_path)
+        coordinator.data = {"sn": {"name": "Doorbell", "device_id": "id"}}
+        digest = hashlib.md5(b"photo-id|8|meari.key").hexdigest()
+        url = f"https://images.example/{digest}.jpgx3"
+        with patch("cloudedge.image_decrypt.decrypt_jpgx3_from_url", return_value=_jpeg()) as fetch:
+            coordinator._async_handle_push_event("id", "visitor", 2, False, url, "photo-id")
+            await coordinator.async_wait_for_alarm_image("sn")
+            fetch.assert_called_once_with(url, "photo-id")
+    asyncio.run(run())
+
+
+def test_newer_alarm_supersedes_a_slow_download(tmp_path):
+    from test_coordinator import _jpeg
+
+    async def run():
+        coordinator = make_coordinator(tmp_path)
+        coordinator.data = {"sn": {"name": "Doorbell", "device_id": "id"}}
+        old_started = asyncio.Event()
+        jpeg = _jpeg()
+
+        async def download(job):
+            if not old_started.is_set():
+                old_started.set()
+                await asyncio.Event().wait()
+            return jpeg
+
+        with (
+            patch.object(coordinator.hass, "async_add_executor_job", download),
+            patch.object(type(coordinator.hass.bus), "async_fire") as fire,
+        ):
+            coordinator._async_handle_push_event("id", "motion", 1, True, "https://example.test/a")
+            await asyncio.wait_for(old_started.wait(), 1)
+            coordinator._async_handle_push_event("id", "visitor", 2, False, "https://example.test/b")
+            await coordinator.async_wait_for_alarm_image("sn")
+            assert [c.args[1]["event_type"] for c in fire.call_args_list
+                    if c.args[0] == "cloudedge_alarm_image_ready"] == ["visitor"]
+            assert not coordinator._alarm_tasks
+    asyncio.run(run())
+
+
+def test_encrypted_photo_is_readable_via_home_assistant(tmp_path):
+    from cloudedge.image_decrypt import decrypt_jpgx3
+    from homeassistant.components.image import _async_get_image
+    from custom_components.cloudedge.image import CloudEdgeAlarmImage
+    from test_coordinator import _jpeg
+
+    async def run():
+        coordinator = make_coordinator(tmp_path)
+        info = {"name": "Doorbell", "type_id": 4, "device_id": "id"}
+        coordinator.data = {"sn": info}
+        entity = CloudEdgeAlarmImage(coordinator, "sn", info)
+        jpeg = _jpeg()
+        with patch("requests.get") as get:
+            get.return_value.content = decrypt_jpgx3(jpeg, "sn")
+            coordinator._async_handle_push_event(
+                "id", "visitor", 2, False, "https://images.example/photo.jpgx3"
+            )
+            await coordinator.async_wait_for_alarm_image("sn")
+            image = await _async_get_image(entity, 1)
+            assert image.content_type == "image/jpeg"
+            assert image.content == jpeg
+            get.assert_called_once()
+    asyncio.run(run())

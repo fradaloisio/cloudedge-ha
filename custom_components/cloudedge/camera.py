@@ -142,7 +142,7 @@ class CloudEdgeCamera(
         self._device_info = device_info
         self._attr_unique_id = f"{DOMAIN}_{serial_number}_camera"
         self._attr_name = device_info.get("name", f"Camera {serial_number}")
-        self._last_image: bytes | None = None
+        self._icon: tuple[str, str, bytes] | None = None
         self._stream_settings = None
         self._preload_flagged: bool | None = None
 
@@ -341,24 +341,15 @@ class CloudEdgeCamera(
         return url if isinstance(url, str) and url.startswith("http") else None
 
     def _handle_coordinator_update(self) -> None:
-        """Cache alarm image locally when coordinator pushes new data."""
+        """Recheck preload settings when device information changes."""
         super()._handle_coordinator_update()
         self._async_check_preload()
-        device_data = (
-            self.coordinator.data.get(self._serial_number)
-            if self.coordinator.data
-            else None
-        )
-        if not device_data:
-            return
-        img = device_data.get("last_alarm_image")
-        ts = device_data.get("last_alarm_time", 0)
-        if img and (time.time() - ts) < ALARM_IMAGE_MAX_AGE:
-            self._last_image = img
-            _LOGGER.debug(
-                "Cached alarm snapshot for %s (%d bytes)",
-                self._attr_name, len(img),
-            )
+
+    def _recent_alarm(self) -> bytes | None:
+        data = (self.coordinator.data or {}).get(self._serial_number, {})
+        if time.time() - data.get("last_alarm_time", 0) < ALARM_IMAGE_MAX_AGE:
+            return data.get("last_alarm_image")
+        return None
 
     async def async_camera_image(
         self, width: int | None = None, height: int | None = None
@@ -401,25 +392,16 @@ class CloudEdgeCamera(
             if live:
                 return live
 
-        device_data = (
-            self.coordinator.data.get(self._serial_number)
-            if self.coordinator.data
-            else None
-        )
-        if device_data:
-            img = device_data.get("last_alarm_image")
-            ts = device_data.get("last_alarm_time", 0)
-            if img and (time.time() - ts) < ALARM_IMAGE_MAX_AGE:
-                self._last_image = img
-                return img
-
-        if self._last_image:
-            return self._last_image
+        await self.coordinator.async_wait_for_alarm_image(self._serial_number)
+        if alarm := self._recent_alarm():
+            return alarm
 
         url = self._get_device_icon_url()
         if not url:
-            _LOGGER.debug("No image source for %s", self._attr_name)
             return None
+        if self._icon and self._icon[0] == url:
+            _, self.content_type, data = self._icon
+            return data
 
         try:
             session = async_get_clientsession(self.hass)
@@ -431,9 +413,12 @@ class CloudEdgeCamera(
                 resp.raise_for_status()
                 data = await resp.read()
                 response_type = resp.headers.get("Content-Type", "").split(";", 1)[0]
-                if response_type.startswith("image/"):
-                    self.content_type = response_type
-                self._last_image = data
+                if alarm := self._recent_alarm():
+                    return alarm
+                if not response_type.startswith("image/") or not data:
+                    return None
+                self.content_type = response_type
+                self._icon = (url, response_type, data)
                 return data
         except Exception as err:
             _LOGGER.debug("Could not fetch device icon for %s: %s", self._attr_name, err)

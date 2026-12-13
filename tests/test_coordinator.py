@@ -1,6 +1,7 @@
 """Coordinator regressions, exercised with Home Assistant's real base class."""
 
 import asyncio
+import io
 import threading
 import time
 from unittest.mock import AsyncMock, Mock, call, patch
@@ -180,16 +181,24 @@ def test_manual_refresh_distinguishes_empty_parameters_from_invalid_data(tmp_pat
     asyncio.run(run())
 
 
+def _jpeg():
+    from PIL import Image
+
+    buffer = io.BytesIO()
+    Image.new("RGB", (4, 4), "red").save(buffer, "JPEG")
+    return buffer.getvalue()
+
+
 def test_multiple_alarm_images_fetches_a_single_intact_signed_url(tmp_path):
     async def run():
         coordinator = make_coordinator(tmp_path)
         coordinator.data = {"sn": {"name": "Doorbell"}}
         first = "https://images.example/first.jpg?size=2,3&sig=abc"
         urls = first + ",https://images.example/second.jpg?sig=def"
-        with patch("cloudedge.image_decrypt.decrypt_jpgx3_from_url", return_value=b"jpeg") as fetch:
-            await coordinator._async_fetch_alarm_image(urls, "sn", "Doorbell")
+        with patch("cloudedge.image_decrypt.decrypt_jpgx3_from_url", return_value=_jpeg()) as fetch:
+            await coordinator._async_fetch_alarm_image(urls, "sn", {"serial_number": "sn"})
         fetch.assert_called_once_with(first, "sn")
-        assert coordinator.data["sn"]["last_alarm_image"] == b"jpeg"
+        assert coordinator.data["sn"]["last_alarm_image"] == _jpeg()
 
     asyncio.run(run())
 
