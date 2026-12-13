@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- Add a Last alarm image entity and a `cloudedge_alarm_image_ready` event
+  for notifications. During a burst the latest valid image wins. The idle
+  camera preview returns to the product icon after one hour. Last alarm
+  keeps its image until reload or restart.
+- Recognize JPEG and PNG icons even when the CDN omits the image content type.
+- Correct ambient temperature scaling for parameter 1008, including whole
+  readings already in °C. See the README for the near-zero ambiguity.
+- Show `stream_state` on Connection Status and refresh camera audio diagnostics
+  during playback, including silence and missing frames.
+- Add experimental per-account app profiles, improve login error messages
+  and handle doorbell status timeouts with the updated library.
+
 ## 1.6.1
 
 - Accept YAML mappings in `cloudedge.set_parameter` so structured IoT parameters such as `SMART_DET` can be set from actions and automations. See [issue #30](https://github.com/fradaloisio/cloudedge-ha/issues/30).

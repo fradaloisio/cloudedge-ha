@@ -10,6 +10,7 @@ from typing import Any
 
 from homeassistant.components.camera import Camera, CameraEntityFeature
 from homeassistant.components.camera.const import DATA_CAMERA_PREFS
+from homeassistant.components.image import infer_image_type
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
@@ -143,6 +144,7 @@ class CloudEdgeCamera(
         self._attr_unique_id = f"{DOMAIN}_{serial_number}_camera"
         self._attr_name = device_info.get("name", f"Camera {serial_number}")
         self._icon: tuple[str, str, bytes] | None = None
+        self._icon_failure: tuple[str, float] | None = None
         self._stream_settings = None
         self._preload_flagged: bool | None = None
 
@@ -403,6 +405,10 @@ class CloudEdgeCamera(
             _, self.content_type, data = self._icon
             return data
 
+        if (self._icon_failure and self._icon_failure[0] == url
+                and time.monotonic() < self._icon_failure[1]):
+            return None
+
         try:
             session = async_get_clientsession(self.hass)
             async with session.get(
@@ -412,14 +418,19 @@ class CloudEdgeCamera(
             ) as resp:
                 resp.raise_for_status()
                 data = await resp.read()
-                response_type = resp.headers.get("Content-Type", "").split(";", 1)[0]
+                response_type = infer_image_type(data)
+                if response_type == "image/webp" and data[8:12] != b"WEBP":
+                    response_type = None
                 if alarm := self._recent_alarm():
                     return alarm
-                if not response_type.startswith("image/") or not data:
+                if not response_type:
+                    self._icon_failure = (url, time.monotonic() + 120)
                     return None
+                self._icon_failure = None
                 self.content_type = response_type
                 self._icon = (url, response_type, data)
                 return data
         except Exception as err:
-            _LOGGER.debug("Could not fetch device icon for %s: %s", self._attr_name, err)
+            self._icon_failure = (url, time.monotonic() + 120)
+            _LOGGER.debug("Could not fetch device icon for %s: %s", self._attr_name, type(err).__name__)
             return None

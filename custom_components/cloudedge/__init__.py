@@ -211,7 +211,10 @@ class CloudEdgeCoordinator(DataUpdateCoordinator):
         # stealing the broker session (same client id) from the new entry.
         self._mqtt_lock = threading.Lock()
         self._mqtt_closed = False
-        self._alarm_tasks: dict[str, asyncio.Task[None]] = {}
+        self._alarm_tasks: dict[str, dict[int, asyncio.Task[None]]] = {}
+        self._alarm_sequence = 0
+        self._published_alarm: dict[str, int] = {}
+        self._alarm_downloads = asyncio.Semaphore(3)
         # Guards _fetch_data: a coordinator-level timeout abandons the
         # executor thread but cannot cancel it, so a slow fetch must never
         # overlap the next attempt and race on client/session state.
@@ -463,24 +466,24 @@ class CloudEdgeCoordinator(DataUpdateCoordinator):
             "event_code": evt_type,
             "is_motion": is_motion,
         }
-        # Register before notifying listeners so an immediate snapshot request
-        # can wait for this alarm. A newer photo supersedes an unfinished one.
+        # Keep older downloads alive until a newer valid JPEG is available.
         if matched_sn is not None:
             if alarm_url:
-                previous = self._alarm_tasks.get(matched_sn)
-                if previous:
-                    previous.cancel()
+                self._alarm_sequence += 1
+                sequence = self._alarm_sequence
+                pending = self._alarm_tasks.setdefault(matched_sn, {})
                 task = self.hass.async_create_task(
                     self._async_fetch_alarm_image(
-                        alarm_url, matched_sn, event, licence_id
+                        alarm_url, matched_sn, event, sequence, licence_id
                     ),
                     eager_start=False,
                 )
-                self._alarm_tasks[matched_sn] = task
+                pending[sequence] = task
 
                 def _finished(done: asyncio.Task) -> None:
-                    if self._alarm_tasks.get(matched_sn) is done:
-                        del self._alarm_tasks[matched_sn]
+                    pending.pop(sequence, None)
+                    if not pending:
+                        self._alarm_tasks.pop(matched_sn, None)
 
                 task.add_done_callback(_finished)
             self._async_set_runtime_data(new_data)
@@ -491,18 +494,20 @@ class CloudEdgeCoordinator(DataUpdateCoordinator):
 
     async def async_wait_for_alarm_image(self, serial: str) -> None:
         """Give a pending download a head start without cancelling it on timeout."""
-        # A burst can supersede the download while we wait. Share the same
-        # deadline across all replacements and never cancel a shared fetch.
         deadline = self.hass.loop.time() + 3
-        while (task := self._alarm_tasks.get(serial)) and not task.done():
-            remaining = deadline - self.hass.loop.time()
-            if remaining <= 0:
-                break
-            await asyncio.wait({task}, timeout=remaining)
+        while (remaining := deadline - self.hass.loop.time()) > 0:
+            published = self._published_alarm.get(serial, 0)
+            pending = [
+                task for seq, task in self._alarm_tasks.get(serial, {}).items()
+                if seq > published and not task.done()
+            ]
+            if not pending:
+                return
+            await asyncio.wait(pending, timeout=remaining, return_when=asyncio.FIRST_COMPLETED)
 
     async def _async_fetch_alarm_image(
         self, alarm_url: str, matched_sn: str, event: dict[str, Any],
-        licence_id: str | None = None,
+        sequence: int, licence_id: str | None = None,
     ) -> None:
         """Publish only a decodable JPEG, before signaling automations."""
         def _download() -> bytes | None:
@@ -524,23 +529,37 @@ class CloudEdgeCoordinator(DataUpdateCoordinator):
                         matched_sn,
                     )
                     data = decrypt_jpgx3_from_url(url, key)
-                    if data:
-                        with Image.open(io.BytesIO(data), formats=["JPEG"]) as image:
-                            image.load()
-                        return data
                 except Exception as exc:
                     # Download exceptions can contain signed URLs.
-                    _LOGGER.debug("Alarm image unavailable (%s)", type(exc).__name__)
+                    _LOGGER.debug("Alarm download failed (%s)", type(exc).__name__)
+                    continue
+                if not data:
+                    continue
+                try:
+                    with Image.open(io.BytesIO(data), formats=["JPEG"]) as image:
+                        image.load()
+                except Exception as exc:
+                    _LOGGER.debug(
+                        "Invalid alarm JPEG (%d bytes, %s)", len(data), type(exc).__name__
+                    )
+                    continue
+                return data
             return None
 
-        jpeg = await self.hass.async_add_executor_job(_download)
-        if not jpeg or self._mqtt_closed:
+        # Limit the executor load during bursts. Check ordering again on
+        # completion, since downloads may finish in any order.
+        async with self._alarm_downloads:
+            if self._mqtt_closed or sequence <= self._published_alarm.get(matched_sn, 0):
+                return
+            jpeg = await self.hass.async_add_executor_job(_download)
+        if not jpeg or self._mqtt_closed or sequence <= self._published_alarm.get(matched_sn, 0):
             return
 
         new_data = dict(self.data or {})
         dev_data = new_data.get(matched_sn)
         if not dev_data:
             return
+        self._published_alarm[matched_sn] = sequence
         new_data[matched_sn] = {
             **dev_data, "last_alarm_image": jpeg, "last_alarm_time": time.time()
         }
@@ -566,8 +585,9 @@ class CloudEdgeCoordinator(DataUpdateCoordinator):
 
     @callback
     def _cancel_alarm_tasks(self) -> None:
-        for task in self._alarm_tasks.values():
-            task.cancel()
+        for pending in self._alarm_tasks.values():
+            for task in pending.values():
+                task.cancel()
         self._alarm_tasks.clear()
 
     def _authenticate_client(self, *, force_refresh: bool = False) -> bool:

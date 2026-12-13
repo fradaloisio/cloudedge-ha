@@ -285,6 +285,7 @@ def test_custom_profile_validation_and_storage():
             data = STEP_USER_DATA_SCHEMA({**USER_INPUT, "app_profile": ids})
             result = await flow.async_step_user(data)
             assert result["data"]["app_profile"] == ids
+            assert result["title"] == "Meari 82/83 (user@example.test)"
             assert client.call_args.kwargs["app_profile"].p2p_brand == "84"
             assert flow.unique_id == "user@example.test|82|83"
     asyncio.run(run())
@@ -303,4 +304,19 @@ def test_old_library_cannot_silently_use_cloudedge_for_a_custom_app(monkeypatch)
             result = await flow.async_step_user({**USER_INPUT, "app_profile": profile})
             assert result["errors"] == {"base": "unsupported_profile"}
             client.assert_not_called()
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("versions", [{}, {"app_version": "6.2.8", "app_version_code": "643"}])
+def test_explicit_cloudedge_ids_preserve_original_entry_and_session_identity(versions):
+    async def run():
+        flow = make_flow(make_hass())
+        ids = {"source_app": "8", "partner_id": "8", "p2p_brand": "77", **versions}
+        with patch("custom_components.cloudedge.config_flow.validate_input",
+                   AsyncMock(return_value={"title": "Account"})) as validate:
+            result = await flow.async_step_user({**USER_INPUT, "app_profile": ids})
+        assert flow.unique_id == USER_INPUT["username"]
+        assert result["data"] == USER_INPUT
+        validate.assert_awaited_once_with(flow.hass, USER_INPUT)
+
     asyncio.run(run())

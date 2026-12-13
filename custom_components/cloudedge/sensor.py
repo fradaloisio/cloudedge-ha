@@ -298,6 +298,7 @@ class CloudEdgeGenericSensor(CloudEdgeBaseSensor):
             self._attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
             self._attr_state_class = SensorStateClass.MEASUREMENT
             if param_key == "1008":
+                self._ambient_millidegrees = False
                 self._attr_suggested_display_precision = 2
         elif "HUMIDITY" in self._iot_param_name:
             self._attr_device_class = SensorDeviceClass.HUMIDITY
@@ -340,10 +341,14 @@ class CloudEdgeGenericSensor(CloudEdgeBaseSensor):
                 return None
             if isinstance(value, bool) or not math.isfinite(temperature):
                 return None
-            # Ambient temperature (1008) uses integer millidegrees, including
-            # values close to zero. Preserve fractional readings already in °C.
-            if self._param_key == "1008" and temperature.is_integer():
-                return temperature / 1000
+            # Some models send ambient °C directly, including whole degrees.
+            # Once the sensor shows millidegrees, keep that scale through
+            # freezing. Otherwise 101 → 100 would appear as 0.101 → 100 °C.
+            if self._param_key == "1008":
+                if abs(temperature) > 100:
+                    self._ambient_millidegrees = True
+                if self._ambient_millidegrees:
+                    return temperature / 1000
             return temperature
         else:
             if isinstance(value, (int, float)):

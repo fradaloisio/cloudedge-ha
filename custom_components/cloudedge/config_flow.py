@@ -15,7 +15,13 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import FlowResult, section
 from homeassistant.exceptions import HomeAssistantError
 
-from .app_profile import APP_IDS, CONF_APP_PROFILE, UnsupportedProfile, profile_kwargs
+from .app_profile import (
+    APP_IDS,
+    CONF_APP_PROFILE,
+    UnsupportedProfile,
+    is_default_profile,
+    profile_kwargs,
+)
 from .const import (
     DOMAIN,
     CONF_USERNAME,
@@ -189,11 +195,11 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     )
                     for key, value in profile.items()
                 ):
-                    return self.async_show_form(
-                        step_id="user", data_schema=STEP_USER_DATA_SCHEMA,
-                        errors={"base": "invalid_profile"},
-                    )
-                user_input[CONF_APP_PROFILE] = profile
+                    return self._show_user_form({"base": "invalid_profile"})
+                if is_default_profile(profile):
+                    profile = {}
+                else:
+                    user_input[CONF_APP_PROFILE] = profile
             # Duplicate check BEFORE logging in: a validation login kills
             # the active CloudEdge session (one session per account), so
             # don't pay that price for an account that is already set up.
@@ -206,7 +212,10 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             try:
                 info = await validate_input(self.hass, user_input)
 
-                return self.async_create_entry(title=info["title"], data=user_input)
+                title = info["title"]
+                if profile:
+                    title = f'Meari {profile["source_app"]}/{profile["partner_id"]} ({user_input[CONF_USERNAME]})'
+                return self.async_create_entry(title=title, data=user_input)
             except CannotConnect:
                 errors["base"] = "cannot_connect"
             except InvalidEmail:
@@ -221,6 +230,9 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 _LOGGER.exception("Unexpected exception")
                 errors["base"] = "unknown"
 
+        return self._show_user_form(errors)
+
+    def _show_user_form(self, errors: dict[str, str]) -> FlowResult:
         return self.async_show_form(
             step_id="user",
             data_schema=STEP_USER_DATA_SCHEMA,

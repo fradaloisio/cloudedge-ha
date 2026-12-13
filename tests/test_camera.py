@@ -237,20 +237,24 @@ def test_intercom_uses_licence_confirmed_by_snapshot_name(tmp_path):
     asyncio.run(run())
 
 
-def test_newer_alarm_supersedes_a_slow_download(tmp_path):
+@pytest.mark.parametrize("new_valid", [True, False])
+def test_newest_valid_alarm_wins_even_when_downloads_finish_out_of_order(tmp_path, new_valid):
     from test_coordinator import _jpeg
 
     async def run():
         coordinator = make_coordinator(tmp_path)
         coordinator.data = {"sn": {"name": "Doorbell", "device_id": "id"}}
         old_started = asyncio.Event()
-        jpeg = _jpeg()
+        finish_old = asyncio.Event()
+        older = _jpeg()
+        newer = older + b"second"
 
         async def download(job):
             if not old_started.is_set():
                 old_started.set()
-                await asyncio.Event().wait()
-            return jpeg
+                await finish_old.wait()
+                return older
+            return newer if new_valid else None
 
         with (
             patch.object(coordinator.hass, "async_add_executor_job", download),
@@ -259,16 +263,26 @@ def test_newer_alarm_supersedes_a_slow_download(tmp_path):
             coordinator._async_handle_push_event("id", "motion", 1, True, "https://example.test/a")
             await asyncio.wait_for(old_started.wait(), 1)
             coordinator._async_handle_push_event("id", "visitor", 2, False, "https://example.test/b")
-            await coordinator.async_wait_for_alarm_image("sn")
+            old, new = coordinator._alarm_tasks["sn"].values()
+            await new
+            assert not old.done()
+            if new_valid:
+                await asyncio.wait_for(coordinator.async_wait_for_alarm_image("sn"), 1)
+            finish_old.set()
+            await old
             assert [c.args[1]["event_type"] for c in fire.call_args_list
-                    if c.args[0] == "cloudedge_alarm_image_ready"] == ["visitor"]
+                    if c.args[0] == "cloudedge_alarm_image_ready"] == [
+                        "visitor" if new_valid else "motion"
+                    ]
+            assert coordinator.data["sn"]["last_alarm_image"] == (newer if new_valid else older)
             assert not coordinator._alarm_tasks
     asyncio.run(run())
 
 
 def test_encrypted_photo_is_readable_via_home_assistant(tmp_path):
     from cloudedge.image_decrypt import decrypt_jpgx3
-    from homeassistant.components.image import _async_get_image
+    from homeassistant.components.image import async_get_image
+    from homeassistant.components.image.const import DATA_COMPONENT
     from custom_components.cloudedge.image import CloudEdgeAlarmImage
     from test_coordinator import _jpeg
 
@@ -284,8 +298,34 @@ def test_encrypted_photo_is_readable_via_home_assistant(tmp_path):
                 "id", "visitor", 2, False, "https://images.example/photo.jpgx3"
             )
             await coordinator.async_wait_for_alarm_image("sn")
-            image = await _async_get_image(entity, 1)
+            component = Mock()
+            component.get_entity.return_value = entity
+            coordinator.hass.data[DATA_COMPONENT] = component
+            image = await async_get_image(coordinator.hass, "image.doorbell_last_alarm", 1)
             assert image.content_type == "image/jpeg"
             assert image.content == jpeg
             get.assert_called_once()
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("header", ["", "application/octet-stream", "image/png"])
+@pytest.mark.parametrize("valid", [True, False])
+def test_icon_uses_image_bytes_and_caches_failures(tmp_path, header, valid):
+    from test_coordinator import _jpeg
+
+    async def run():
+        coordinator = make_coordinator(tmp_path)
+        info = {"name": "Doorbell", "device_icon_url": "https://example.test/icon"}
+        coordinator.data = {"sn": info}
+        camera = CloudEdgeCamera(coordinator, "sn", info)
+        camera.hass = coordinator.hass
+        image = _jpeg()
+        response = Mock(headers={"Content-Type": header})
+        response.read = AsyncMock(return_value=image if valid else b"<html>not an image")
+        with patch("custom_components.cloudedge.camera.async_get_clientsession") as session:
+            session.return_value.get.return_value.__aenter__.return_value = response
+            for _ in range(2):
+                assert await camera.async_camera_image() == (image if valid else None)
+            assert camera.content_type == "image/jpeg"
+            session.return_value.get.assert_called_once()
     asyncio.run(run())

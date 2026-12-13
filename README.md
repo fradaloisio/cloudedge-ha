@@ -72,13 +72,28 @@ a warning when it detects this setup.
 After the restart, go to **Settings → Devices & services → Add integration**,
 search for **CloudEdge** and enter the account's email, password and country.
 
-Leave **Other Meari app** empty for CloudEdge, including Brazilian
-accounts with BR and +55. Login errors 1017 and 1018 alone do not identify
-the cause. Check which app originally registered the account. To test a
-different app with the development build of `pycloudedge`, enter its verified
-source app, partner and P2P brand IDs. App version and version code are
-optional. Fondail's IDs still need confirmation. The published library pinned
-in the manifest (0.2.0) supports the default profile only.
+### Which app should I select?
+
+Use the app that registered the account. A doorbell sold under a different
+brand can still use a CloudEdge account. The camera factory, model, country
+and phone prefix do not determine the profile.
+
+- **CloudEdge** users leave **Other Meari app** empty, including those in
+  Brazil with BR and +55. No change is required for existing entries.
+- **Other Meari apps** are experimental. Enter the three verified IDs from
+  the original app. The source app ID selects the app for cloud requests,
+  the partner ID is used for discovery and MQTT/OpenAPI configuration,
+  and the P2P brand ID is used for live streaming. The two optional version
+  fields default to the CloudEdge app versions. The entry title shows the
+  source app and partner IDs so you can distinguish accounts.
+- Login errors 1017 and 1018 alone do not identify the cause. The integration
+  never tries profiles automatically. Fondail's IDs still need confirmation.
+
+The profile is saved with each account and reused during reauthentication.
+Each entry has a separate session cache. Adding the same account again with
+a different app profile can invalidate the first session if both apps share
+the same account backend. During development, custom profiles require the
+local library checkout. The published 0.2.0 library only supports CloudEdge.
 
 To change the options later, open the CloudEdge integration there and select
 **Configure**. Saving a change reloads the integration.
@@ -162,7 +177,9 @@ AAC mono audio, unless it is turned off in the options.
 If playback is silent, unmute the player and check `stream_audio_state` in
 the camera attributes while streaming. It reports `disabled` when the option
 is off, `unavailable` when the audio pipe could not be created and `idle`
-outside a live view. Over the last five seconds, `no_frames` means the camera
+outside a live view. During playback the integration checks for changes
+once a second and refreshes changing counters every five seconds.
+Over the last five seconds, `no_frames` means the camera
 delivered no audio, `silence` means all samples were digital zero and
 `receiving` means at least one sample was nonzero. An AAC track alone can
 contain silence inserted by the integration to keep playback in sync.
@@ -256,9 +273,13 @@ and pair the camera again if you published them.
 
 ## Status, snapshots and startup
 
-- Ambient temperature (parameter `1008`) converts integer millidegrees to
-  degrees Celsius. The original reading remains in `raw_value`. This does
-  not change the device temperature (`1012`), humidity or historical data.
+- Ambient temperature (parameter `1008`) can arrive in degrees or
+  millidegrees without an explicit unit. Each sensor treats readings as °C
+  until it sees a value outside −100 to +100. It then uses millidegrees until
+  reload, including when crossing zero. A millidegree device starting within
+  ±0.1 °C of freezing is ambiguous until it leaves that range. Check
+  `raw_value` when diagnosing these devices. Device temperature (`1012`),
+  humidity and history are unchanged.
 - The **Last alarm** image entity holds the most recent valid JPEG in memory
   until reload or restart. The camera preview waits up to three seconds for
   a pending alarm photo and uses it for up to an hour when idle. Without a
@@ -371,7 +392,9 @@ actions:
 mode: queued
 ```
 
-This event fires only when a valid JPEG is available. It carries the same
+Only fully decoded JPEGs trigger this event. A failed download cannot
+discard a valid photo still in flight. A late photo from an older event
+cannot overwrite a newer valid image. The event carries the same
 device and event metadata as `cloudedge_event`, without the signed URL.
 The entity always serves the latest photo, so a newer alarm can replace the
 image before a phone downloads it. If you also need alerts for events

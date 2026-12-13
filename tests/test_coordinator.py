@@ -196,7 +196,7 @@ def test_multiple_alarm_images_fetches_a_single_intact_signed_url(tmp_path):
         first = "https://images.example/first.jpg?size=2,3&sig=abc"
         urls = first + ",https://images.example/second.jpg?sig=def"
         with patch("cloudedge.image_decrypt.decrypt_jpgx3_from_url", return_value=_jpeg()) as fetch:
-            await coordinator._async_fetch_alarm_image(urls, "sn", {"serial_number": "sn"})
+            await coordinator._async_fetch_alarm_image(urls, "sn", {"serial_number": "sn"}, 1)
         fetch.assert_called_once_with(first, "sn")
         assert coordinator.data["sn"]["last_alarm_image"] == _jpeg()
 
