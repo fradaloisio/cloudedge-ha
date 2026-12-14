@@ -85,8 +85,8 @@ The camera brand and country do not determine the app.
 The selected app is saved per account and reused for reauthentication.
 Existing manual profiles remain usable. Login errors 1017 and 1018 alone
 cannot identify the app, so the integration never tries another app automatically.
-Cococam requires the updated library from the adjacent development checkout.
-The published 0.2.0 library only supports CloudEdge.
+Home Assistant installs [pycloudedge 0.3.0](https://pypi.org/project/pycloudedge/0.3.0/)
+automatically. Restart Home Assistant after updating the integration.
 
 To change the options later, open the CloudEdge integration there and select
 **Configure**. Saving a change reloads the integration.
@@ -320,7 +320,7 @@ When testing changes in both repositories, install the corresponding local
 library before publishing the integration that requires it. Both `manifest.json`
 and `requirements-dev.txt` must pin the same library version.
 
-See [Release preparation](RELEASE.md) for the coordinated 1.6.0 / 0.2.0 release,
+See [Release preparation](RELEASE.md) for the coordinated 1.7.0 / 0.3.0 release,
 local artifact validation and publication order.
 
 ### Test with Docker
