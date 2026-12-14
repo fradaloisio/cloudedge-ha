@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.7.0
+
+- Add a Last alarm image entity and a `cloudedge_alarm_image_ready` event
+  for notifications. During a burst the latest valid image wins. The idle
+  camera preview returns to the product icon after one hour. Last alarm
+  keeps its image until reload or restart.
+- Recognize JPEG and PNG icons even when the CDN omits the image content type.
+- Correct ambient temperature scaling for parameter 1008, including whole
+  readings already in °C. See the README for the near-zero ambiguity.
+- Show `stream_state` on Connection Status and refresh camera audio diagnostics
+  during playback, including silence and missing frames.
+- Choose CloudEdge or Cococam (experimental) when adding an account.
+  Existing CloudEdge accounts keep their settings. Login errors now suggest
+  checking the selected application and region.
+- Update to [pycloudedge 0.3.0](https://github.com/fradaloisio/pycloudedge/releases/tag/v0.3.0)
+  for doorbell wake and recovery after a signaling status timeout (0xC7).
+  Device support varies by model.
+
+Requires Home Assistant 2026.9.4 or newer. Restart Home Assistant after updating.
+
 ## 1.6.1
 
 - Accept YAML mappings in `cloudedge.set_parameter` so structured IoT parameters such as `SMART_DET` can be set from actions and automations. See [issue #30](https://github.com/fradaloisio/cloudedge-ha/issues/30).

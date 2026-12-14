@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import math
 from datetime import datetime, timezone
 from typing import Any
 
@@ -296,6 +297,9 @@ class CloudEdgeGenericSensor(CloudEdgeBaseSensor):
             self._attr_device_class = SensorDeviceClass.TEMPERATURE
             self._attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
             self._attr_state_class = SensorStateClass.MEASUREMENT
+            if param_key == "1008":
+                self._ambient_millidegrees = False
+                self._attr_suggested_display_precision = 2
         elif "HUMIDITY" in self._iot_param_name:
             self._attr_device_class = SensorDeviceClass.HUMIDITY
             self._attr_native_unit_of_measurement = PERCENTAGE
@@ -332,9 +336,20 @@ class CloudEdgeGenericSensor(CloudEdgeBaseSensor):
                 return None
         elif "TEMPERATURE" in self._iot_param_name:
             try:
-                return float(value) if value is not None else None
-            except (ValueError, TypeError):
+                temperature = float(value)
+            except (ValueError, TypeError, OverflowError):
                 return None
+            if isinstance(value, bool) or not math.isfinite(temperature):
+                return None
+            # Some models send ambient °C directly, including whole degrees.
+            # Once the sensor shows millidegrees, keep that scale through
+            # freezing. Otherwise 101 → 100 would appear as 0.101 → 100 °C.
+            if self._param_key == "1008":
+                if abs(temperature) > 100:
+                    self._ambient_millidegrees = True
+                if self._ambient_millidegrees:
+                    return temperature / 1000
+            return temperature
         else:
             if isinstance(value, (int, float)):
                 return value
@@ -361,6 +376,9 @@ class CloudEdgeGenericSensor(CloudEdgeBaseSensor):
         if not param_info:
             return {}
         formatted_value = format_parameter_value(self._iot_param_name, param_info.get("value"), debug_mode=False)
+        if self._param_key == "1008":
+            temperature = self.native_value
+            formatted_value = f"{temperature} °C" if temperature is not None else None
         return {
             "parameter_code": self._param_key,
             "raw_value": param_info.get("value"),
@@ -487,6 +505,7 @@ class CloudEdgeConnectionStatusSensor(CloudEdgeBaseSensor):
             "online_flag": device_data.get("online"),
             "device_type": device_data.get("type"),
             "stream_active": self.coordinator.is_device_streaming(self._serial_number),
+            "stream_state": self.coordinator.get_stream_diagnostics(self._serial_number).get("stream_state"),
         }
         mqtt_connected = getattr(
             self.coordinator, "_mqtt_listener", None

@@ -3,8 +3,9 @@
     "step": {
       "user": {
         "title": "CloudEdge",
-        "description": "Configura il tuo account CloudEdge",
+        "description": "Scegli l’app con cui hai registrato l’account. Cococam è sperimentale.",
         "data": {
+          "application": "Applicazione",
           "username": "Email",
           "password": "Password",
           "country_code": "Codice Paese",
@@ -14,7 +15,7 @@
       },
       "reauth_confirm": {
         "title": "CloudEdge",
-        "description": "Riautentica il tuo account CloudEdge {username}",
+        "description": "Accedi di nuovo con l’account {username}",
         "data": {
           "username": "Email",
           "password": "Password",
@@ -27,8 +28,10 @@
     "error": {
       "cannot_connect": "Impossibile connettersi alle API CloudEdge",
       "invalid_auth": "Credenziali di autenticazione non valide",
-      "invalid_email": "Inserisci l'indirizzo email del tuo account CloudEdge",
-      "unknown": "Si è verificato un errore imprevisto"
+      "invalid_email": "Inserisci l’indirizzo email del tuo account",
+      "unknown": "Si è verificato un errore imprevisto",
+      "account_rejected": "Accesso rifiutato (1017/1018). Verifica credenziali, paese e applicazione selezionata.",
+      "unsupported_profile": "Questa versione di pycloudedge non supporta l’applicazione selezionata. Aggiorna l’integrazione."
     },
     "abort": {
       "already_configured": "L'account è già configurato",
@@ -53,6 +56,13 @@
           "battery_keepalive": "Se disattivato, la camera chiude da sola ogni finestra di live dopo circa 2 minuti, e l'immagine resta ferma fino a un minuto mentre si apre la finestra successiva.",
           "stream_audio": "Disattiva per uno stream solo video, per esempio se la riproduzione si blocca."
         }
+      }
+    }
+  },
+  "entity": {
+    "image": {
+      "last_alarm": {
+        "name": "Ultimo allarme"
       }
     }
   },

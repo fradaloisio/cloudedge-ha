@@ -72,6 +72,22 @@ a warning when it detects this setup.
 After the restart, go to **Settings → Devices & services → Add integration**,
 search for **CloudEdge** and enter the account's email, password and country.
 
+### Which app should I select?
+
+In **Application**, choose the app you used to register the account.
+The camera brand and country do not determine the app.
+
+- **CloudEdge** is the default. Existing accounts keep their settings.
+- **Cococam** is experimental. It uses the account and live streaming settings
+  from [pycloudedge PR #6](https://github.com/fradaloisio/pycloudedge/pull/6).
+  No technical IDs are required.
+
+The selected app is saved per account and reused for reauthentication.
+Existing manual profiles remain usable. Login errors 1017 and 1018 alone
+cannot identify the app, so the integration never tries another app automatically.
+Home Assistant installs [pycloudedge 0.3.0](https://pypi.org/project/pycloudedge/0.3.0/)
+automatically. Restart Home Assistant after updating the integration.
+
 To change the options later, open the CloudEdge integration there and select
 **Configure**. Saving a change reloads the integration.
 
@@ -108,6 +124,10 @@ triggers:
     event_data:
       is_motion: true
 ```
+
+For photo notifications, use [the alarm image example](#notify-with-the-alarm-photo).
+The immediate event can precede the download. Its signed URL may expire and
+should be kept private.
 
 ## Enable Debug Logging
 
@@ -146,6 +166,16 @@ takes a few seconds. While Home Assistant waits, the camera snapshot shows a
 language-neutral animated loading indicator.
 Incoming G.711 camera audio is included in the live stream as browser-compatible
 AAC mono audio, unless it is turned off in the options.
+
+If playback is silent, unmute the player and check `stream_audio_state` in
+the camera attributes while streaming. It reports `disabled` when the option
+is off, `unavailable` when the audio pipe could not be created and `idle`
+outside a live view. During playback the integration checks for changes
+once a second and refreshes changing counters every five seconds.
+Over the last five seconds, `no_frames` means the camera
+delivered no audio, `silence` means all samples were digital zero and
+`receiving` means at least one sample was nonzero. An AAC track alone can
+contain silence inserted by the integration to keep playback in sync.
 
 ### Battery cameras
 
@@ -236,15 +266,28 @@ and pair the camera again if you published them.
 
 ## Status, snapshots and startup
 
+- Ambient temperature (parameter `1008`) can arrive in degrees or
+  millidegrees without an explicit unit. Each sensor treats readings as °C
+  until it sees a value outside −100 to +100. It then uses millidegrees until
+  reload, including when crossing zero. A millidegree device starting within
+  ±0.1 °C of freezing is ambiguous until it leaves that range. Check
+  `raw_value` when diagnosing these devices. Device temperature (`1012`),
+  humidity and history are unchanged.
+- The **Last alarm** image entity holds the most recent valid JPEG in memory
+  until reload or restart. The camera preview waits up to three seconds for
+  a pending alarm photo and uses it for up to an hour when idle. Without a
+  photo the camera may show the product icon.
 - The `Connection Status` sensor follows the CloudEdge cloud status: a
   sleeping battery camera reads `dormancy`. Earlier versions showed `offline`
   for sleeping cameras from the second refresh on, so automations triggered by
   `offline` could fire while a camera was only asleep. The integration no
-  longer pings cameras on the local network.
+  longer pings cameras on the local network. The sensor's `stream_state`
+  attribute reports live view startup separately from the cloud status.
 - While a live view is streaming, the camera's still image (dashboard cards,
   notifications through `/api/camera_proxy`) is the current live frame.
-  Otherwise it remains the last alarm snapshot or the product picture: a still
-  image never starts a stream, so it does not wake a sleeping camera.
+  While connecting, the camera shows an animated loading indicator. If it
+  cannot render the indicator, it falls back to the last alarm snapshot or
+  product picture. Requesting a still never starts a stream or wakes a sleeping camera.
 - Camera attributes such as `battery_percent`, `wifi_strength` and
   `motion_det_enable` are now published; earlier versions never showed them.
 - The `cloudedge_device_info` event of `cloudedge.get_device_info` now
@@ -277,7 +320,7 @@ When testing changes in both repositories, install the corresponding local
 library before publishing the integration that requires it. Both `manifest.json`
 and `requirements-dev.txt` must pin the same library version.
 
-See [Release preparation](RELEASE.md) for the coordinated 1.6.0 / 0.2.0 release,
+See [Release preparation](RELEASE.md) for the coordinated 1.7.0 / 0.3.0 release,
 local artifact validation and publication order.
 
 ### Test with Docker
@@ -300,48 +343,55 @@ host networking for the P2P transport; on macOS it uses the Docker VM's network.
 With Colima, port forwarding must expose the VM's port 8123 to the host. Stop the
 test environment with `docker compose down` (the configuration directory remains).
 
+To test this integration without an adjacent library checkout, use Docker
+Compose 2.24.4 or newer. Home Assistant installs the published version of
+`pycloudedge` pinned in `manifest.json` when it loads the integration.
+
+```sh
+docker compose -f docker-compose.yml -f docker-compose.review.yml up -d --force-recreate
+```
+
 ## Automation Examples
 
 One of the main goals of this integration is making CloudEdge cameras useful inside Home Assistant automations.
 In a typical setup you will use:
 
 - `binary_sensor.*_motion` entities as triggers
-- `camera.*` entities to attach the latest snapshot to a notification
+- `image.*` entities to attach the last alarm photo to a notification
 - `switch.*_motion_detection` entities to enable or disable motion detection
 
 Replace the example entity IDs and notification service below with your own names from Developer Tools.
 
-### Notify when a camera detects motion
+### Notify with the alarm photo
 
-This example sends a mobile notification and includes the latest CloudEdge camera snapshot.
+Use the serial number shown on the camera entity and the actual **Last alarm**
+entity ID from your installation. The Companion App retrieves the JPEG through
+Home Assistant. No camera wake or new live stream is needed.
 
 ```yaml
-alias: CloudEdge alerts
-description: ""
+alias: CloudEdge alarm photo
 triggers:
-  - trigger: state
-    entity_id:
-      - binary_sensor.balcony_motion
-      - binary_sensor.garage_motion
-    to: "on"
-
-variables:
-  camera_map:
-    binary_sensor.balcony_motion: camera.balcony_balcony
-    binary_sensor.garage_motion: camera.garage_garage
-  camera_entity: "{{ camera_map[trigger.entity_id] }}"
-  name: "{{ trigger.to_state.name | default(trigger.entity_id) }}"
-
+  - trigger: event
+    event_type: cloudedge_alarm_image_ready
+    event_data:
+      serial_number: "YOUR_CAMERA_SERIAL"
 actions:
   - action: notify.mobile_app_XXX
     data:
-      title: "Alert triggered {{ name }}"
-      message: "Alert triggered {{ name }}"
+      title: "{{ trigger.event.data.device_name }}"
+      message: "{{ trigger.event.data.event_type }}"
       data:
-        image: "/api/camera_proxy/{{ camera_entity }}"
-
-mode: single
+        image: "/api/image_proxy/image.balcony_last_alarm"
+mode: queued
 ```
+
+Only fully decoded JPEGs trigger this event. A failed download cannot
+discard a valid photo still in flight. A late photo from an older event
+cannot overwrite a newer valid image. The event carries the same
+device and event metadata as `cloudedge_event`, without the signed URL.
+The entity always serves the latest photo, so a newer alarm can replace the
+image before a phone downloads it. If you also need alerts for events
+without a photo, keep a separate `cloudedge_event` automation.
 
 ### Away From Home example
 

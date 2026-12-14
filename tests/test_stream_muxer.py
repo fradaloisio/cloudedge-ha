@@ -79,7 +79,8 @@ class ScriptedCamera:
     access unit through its on_video callback, so the keyframe gate decides
     when a muxer starts, as it does for a camera."""
 
-    def __init__(self, script):
+    def __init__(self, script, *, tone=False):
+        self.tone = tone
         self.script = script  # script(on_video), run inside the SDK session
         self.delivered = threading.Event()
         self.stopped = threading.Event()
@@ -90,7 +91,13 @@ class ScriptedCamera:
         def run_session():
             on_login()
             try:
-                self.script(on_video)
+                def send_frame(frame):
+                    on_video(frame)
+                    if self.tone:
+                        # 200 ms of 1 kHz G.711 µ-law at 8 kHz per video frame.
+                        on_audio(bytes.fromhex("ff999099ff191019") * 200)
+
+                self.script(send_frame)
             except BaseException as err:  # reported by the test thread
                 self.errors.append(err)
             finally:
@@ -150,7 +157,7 @@ def test_muxer_delivers_continuous_realtime_video_and_audio(
             time.sleep(max(0.0, next_write - time.monotonic()))
         replacement.append(bridge._ffmpeg_proc)
 
-    camera = ScriptedCamera(camera_feed)
+    camera = ScriptedCamera(camera_feed, tone=not restart)
     bridge = CloudEdgeStreamBridge(camera.coordinator(), f"media-{codec}")
     monkeypatch.setattr(bridge, "_wait_for_prewake", lambda: True)
     chunks: list[bytes] = []
@@ -226,6 +233,16 @@ def test_muxer_delivers_continuous_realtime_video_and_audio(
             assert validator.is_valid(packet), "HA rejected the packet's timestamp"
             assert packet.pts is not None
             pts[packet.stream.type].append(float(packet.pts * packet.time_base))
+
+    if not restart:
+        # A silent fallback track also has valid AAC timestamps. Verify that
+        # actual camera samples survive the FIFO, encoder and transport.
+        assert bridge._audio_frames > 0
+        with av.open(io.BytesIO(media)) as container:
+            assert any(
+                abs(frame.to_ndarray()).max() > 0.02
+                for frame in container.decode(audio=0)
+            )
 
     (tmp_path / "metrics.json").write_text(json.dumps({
         "codec": codec,

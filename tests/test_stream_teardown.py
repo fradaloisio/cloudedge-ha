@@ -375,3 +375,50 @@ def test_audio_fifo_directory_is_removed_when_the_fifo_cannot_be_created(monkeyp
     assert [Path(path).parent.parent for path in attempts] == [tmp_path]
     # ...and that directory is gone.
     assert list(tmp_path.iterdir()) == []
+
+
+def test_audio_diagnostics_distinguish_missing_frames_and_silence():
+    bridge = make_bridge()
+    assert bridge.diagnostics()["stream_audio_state"] == "idle"
+    bridge._stream_state = "streaming"
+    assert bridge.diagnostics()["stream_audio_state"] == "unavailable"
+    bridge._audio_fifo_path = "/test"
+    assert bridge.diagnostics()["stream_audio_state"] == "no_frames"
+    bridge._last_audio_at = time.monotonic()
+    assert bridge.diagnostics()["stream_audio_state"] == "silence"
+    bridge._last_audio_signal_at = bridge._last_audio_at
+    assert bridge.diagnostics()["stream_audio_state"] == "receiving"
+
+
+def test_audio_updates_reach_ha_during_a_steady_video_session(monkeypatch):
+    bridge = make_bridge()
+    bridge._running = True
+    bridge._stream_state = "streaming"
+    bridge._audio_fifo_path = "/test"
+    bridge._should_keep_running = lambda: True
+    bridge._live_limit_reached = lambda: False
+    observed = []
+
+    def observe():
+        data = bridge.diagnostics()
+        observed.append((now, data["stream_audio_state"], data["stream_audio_active"]))
+
+    def tick(seconds):
+        nonlocal now
+        now += seconds
+        if 2 <= now <= 8:
+            bridge._audio_frames += 1
+            bridge._last_audio_at = now
+            if now <= 3:
+                bridge._last_audio_signal_at = now
+        if now >= 15:
+            bridge._running = False
+
+    now = 0
+    bridge._coordinator.notify_stream_state_changed = observe
+    monkeypatch.setattr(module, "time", SimpleNamespace(monotonic=lambda: now, sleep=tick))
+    bridge._idle_watch_loop(bridge._session_generation)
+    assert observed == [
+        (1, "no_frames", False), (2, "receiving", True), (7, "receiving", True),
+        (8, "silence", True), (13, "no_frames", False),
+    ]

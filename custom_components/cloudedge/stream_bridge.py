@@ -398,6 +398,7 @@ class CloudEdgeStreamBridge:
         self._audio_frames = 0
         self._audio_bytes = 0
         self._last_audio_at = 0.0
+        self._last_audio_signal_at = 0.0
         self._last_error: str | None = None
         self._failure_cooldown_until = 0.0
         self._consecutive_stream_failures = 0
@@ -503,6 +504,20 @@ class CloudEdgeStreamBridge:
                     pass
         self._coordinator.notify_stream_state_changed()
 
+    def _audio_state(self, now: float) -> str:
+        """Classify recent samples with the metrics lock held."""
+        if not self._audio_enabled:
+            return "disabled"
+        if self._stream_state != "streaming":
+            return "idle"
+        if not self._audio_fifo_path:
+            return "unavailable"
+        if not self._last_audio_at or now - self._last_audio_at >= 5.0:
+            return "no_frames"
+        if self._last_audio_signal_at and now - self._last_audio_signal_at < 5.0:
+            return "receiving"
+        return "silence"
+
     def diagnostics(self) -> dict[str, object]:
         """Return bounded runtime diagnostics for the camera entity."""
         client = self._coordinator.client
@@ -526,6 +541,7 @@ class CloudEdgeStreamBridge:
                 active_profile = STREAM_PROFILE_SUBSTREAM
             else:
                 active_profile = STREAM_PROFILE_MAIN
+            audio_state = self._audio_state(now)
             return {
                 "stream_profile": self._stream_profile,
                 "stream_profile_active": active_profile,
@@ -551,10 +567,8 @@ class CloudEdgeStreamBridge:
                 "stream_audio_codec": "pcm_mulaw/8000" if self._audio_enabled else None,
                 "stream_audio_frames": self._audio_frames,
                 "stream_audio_bytes": self._audio_bytes,
-                "stream_audio_active": bool(
-                    self._last_audio_at
-                    and time.monotonic() - self._last_audio_at < 5.0
-                ),
+                "stream_audio_active": audio_state in ("receiving", "silence"),
+                "stream_audio_state": audio_state,
                 "stream_last_error": self._last_error,
                 "stream_retry_cooldown": round(cooldown, 1),
                 # Seconds a battery camera still rests after its live view limit.
@@ -899,6 +913,7 @@ class CloudEdgeStreamBridge:
                 self._audio_frames = 0
                 self._audio_bytes = 0
                 self._last_audio_at = 0.0
+                self._last_audio_signal_at = 0.0
                 self._last_error = None
             self._worker_thread = threading.Thread(
                 target=self._stream_worker,
@@ -1850,6 +1865,9 @@ class CloudEdgeStreamBridge:
                         self._audio_frames += 1
                         self._audio_bytes += len(audio_data)
                         self._last_audio_at = time.monotonic()
+                        # µ-law has two encodings of digital zero.
+                        if audio_data.strip(b"\xff\x7f"):
+                            self._last_audio_signal_at = self._last_audio_at
                     with self._audio_buffer_lock:
                         self._audio_buffer.extend(audio_data)
                         excess = len(self._audio_buffer) - _AUDIO_BUFFER_MAX_BYTES
@@ -2147,8 +2165,27 @@ class CloudEdgeStreamBridge:
             self._stop_locked("live_limit")
 
     def _idle_watch_loop(self, gen: int) -> None:
+        last_audio_state = None
+        last_frames = 0
+        published_at = 0.0
         while self._running and gen == self._session_generation:
             time.sleep(1)
+            if not self._running or gen != self._session_generation:
+                return
+            # Observe missing audio even when callbacks stop entirely. Bound
+            # counter-only updates to one per five seconds per live camera.
+            with self._metrics_lock:
+                now = time.monotonic()
+                audio_state = self._audio_state(now)
+                frames = self._audio_frames
+            if audio_state not in ("idle", "disabled") and (
+                audio_state != last_audio_state
+                or (frames != last_frames and now - published_at >= 5.0)
+            ):
+                self._coordinator.notify_stream_state_changed()
+                last_frames = frames
+                published_at = now
+            last_audio_state = audio_state
             if self._live_limit_reached():
                 self._rest_after_live_limit(gen)
                 return
@@ -2228,6 +2265,7 @@ class CloudEdgeStreamManager:
             "stream_audio_frames": 0,
             "stream_audio_bytes": 0,
             "stream_audio_active": False,
+            "stream_audio_state": "idle" if _AUDIO_ENABLED and self._options.audio else "disabled",
         }
 
     def stop_all(self) -> None:

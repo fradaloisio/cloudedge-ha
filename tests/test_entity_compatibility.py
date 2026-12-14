@@ -7,7 +7,7 @@ pytest.importorskip("homeassistant")
 
 from homeassistant.helpers import entity_registry as er
 from custom_components.cloudedge import (
-    binary_sensor, button, camera, select, sensor, switch,
+    binary_sensor, button, camera, image, select, sensor, switch,
 )
 from custom_components.cloudedge.const import (
     DOMAIN, SECRET_PARAMETER_CODES, SWITCH_PARAMETERS, SENSOR_PARAMETERS,
@@ -53,13 +53,14 @@ def test_upgrade_preserves_registered_legacy_switches(tmp_path, code, curated, h
     asyncio.run(run())
 
 
-# All five platforms must discover devices incrementally: the listener
+# All platforms must discover devices incrementally: the listener
 # re-evaluates the inventory on every coordinator update and adds each new
 # unique_id exactly once (no one-shot flags that freeze later discoveries).
 _PLATFORM_EXPECTATIONS = [
     (sensor, "cloudedge_sn_battery_level"),
     (switch, "cloudedge_sn_motion_detection"),
     (camera, "cloudedge_sn_camera"),
+    (image, "cloudedge_sn_last_alarm"),
     (select, "cloudedge_sn_stream_profile"),
     (button, "sn_refresh_parameters"),
     (binary_sensor, "cloudedge_sn_motion"),
@@ -254,4 +255,49 @@ def test_registered_entities_load_during_cloud_outage_and_recover(tmp_path, plat
             assert entity.native_value == 75
         else:
             assert entity.is_on
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("raw,expected", [
+    ("21370", 21.37), (25680, 25.68), (-5200, -5.2), (500, 0.5), (0, 0),
+    (22, 22), ("22", 22), (22.0, 22), ("22.0", 22), ("-5.0", -5),
+    (21.5, 21.5), ("22.2", 22.2), ("21370.0", 21.37), (-500, -0.5),
+    (None, None), ("bad", None), ("nan", None), (True, None),
+])
+def test_ambient_temperature_in_degrees_or_millidegrees(tmp_path, raw, expected):
+    async def run():
+        coordinator = make_coordinator(tmp_path)
+        config = {"1008": {"value": raw}, "1012": {"value": 44}, "1009": {"value": 62}}
+        info = device(config)
+        coordinator.data = {"sn": info}
+        def generic(code):
+            return sensor.CloudEdgeGenericSensor(coordinator, "sn", info, "param_" + code, code, config[code])
+        ambient = generic("1008")
+        assert ambient.native_value == expected
+        assert ambient.extra_state_attributes["raw_value"] == raw
+        formatted = f"{float(expected)} °C" if expected is not None else None
+        assert ambient.extra_state_attributes["formatted_value"] == formatted
+        assert generic("1012").native_value == 44
+        assert generic("1009").native_value == 62
+    asyncio.run(run())
+
+
+def test_ambient_scale_is_per_camera_and_stable_across_zero(tmp_path):
+    async def run():
+        coordinator = make_coordinator(tmp_path)
+        coordinator.data = {}
+        sensors = []
+        for serial in ("outside", "inside"):
+            param = {"value": None}
+            info = device({"1008": param})
+            coordinator.data[serial] = info
+            sensors.append(sensor.CloudEdgeGenericSensor(
+                coordinator, serial, info, "temperature", "1008", param
+            ))
+        outside, inside = sensors
+        for raw in (500, 101, 100, 22, 0, -22, -101):
+            coordinator.data["outside"]["configuration"]["1008"]["value"] = raw
+            coordinator.data["inside"]["configuration"]["1008"]["value"] = "22.0"
+            assert outside.native_value == raw / 1000
+            assert inside.native_value == 22
     asyncio.run(run())

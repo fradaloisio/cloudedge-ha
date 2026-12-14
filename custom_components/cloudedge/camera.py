@@ -10,6 +10,7 @@ from typing import Any
 
 from homeassistant.components.camera import Camera, CameraEntityFeature
 from homeassistant.components.camera.const import DATA_CAMERA_PREFS
+from homeassistant.components.image import infer_image_type
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
@@ -142,7 +143,8 @@ class CloudEdgeCamera(
         self._device_info = device_info
         self._attr_unique_id = f"{DOMAIN}_{serial_number}_camera"
         self._attr_name = device_info.get("name", f"Camera {serial_number}")
-        self._last_image: bytes | None = None
+        self._icon: tuple[str, str, bytes] | None = None
+        self._icon_failure: tuple[str, float] | None = None
         self._stream_settings = None
         self._preload_flagged: bool | None = None
 
@@ -341,24 +343,15 @@ class CloudEdgeCamera(
         return url if isinstance(url, str) and url.startswith("http") else None
 
     def _handle_coordinator_update(self) -> None:
-        """Cache alarm image locally when coordinator pushes new data."""
+        """Recheck preload settings when device information changes."""
         super()._handle_coordinator_update()
         self._async_check_preload()
-        device_data = (
-            self.coordinator.data.get(self._serial_number)
-            if self.coordinator.data
-            else None
-        )
-        if not device_data:
-            return
-        img = device_data.get("last_alarm_image")
-        ts = device_data.get("last_alarm_time", 0)
-        if img and (time.time() - ts) < ALARM_IMAGE_MAX_AGE:
-            self._last_image = img
-            _LOGGER.debug(
-                "Cached alarm snapshot for %s (%d bytes)",
-                self._attr_name, len(img),
-            )
+
+    def _recent_alarm(self) -> bytes | None:
+        data = (self.coordinator.data or {}).get(self._serial_number, {})
+        if time.time() - data.get("last_alarm_time", 0) < ALARM_IMAGE_MAX_AGE:
+            return data.get("last_alarm_image")
+        return None
 
     async def async_camera_image(
         self, width: int | None = None, height: int | None = None
@@ -372,8 +365,13 @@ class CloudEdgeCamera(
             self._serial_number
         ).get("stream_state")
         if stream_state in _CONNECTING_STREAM_STATES:
-            self.content_type = "image/gif"
-            return _render_stream_loading_gif()
+            try:
+                indicator = _render_stream_loading_gif()
+            except Exception as err:
+                _LOGGER.debug("Loading indicator unavailable, using still image: %s", err)
+            else:
+                self.content_type = "image/gif"
+                return indicator
 
         self.content_type = "image/jpeg"
 
@@ -396,24 +394,19 @@ class CloudEdgeCamera(
             if live:
                 return live
 
-        device_data = (
-            self.coordinator.data.get(self._serial_number)
-            if self.coordinator.data
-            else None
-        )
-        if device_data:
-            img = device_data.get("last_alarm_image")
-            ts = device_data.get("last_alarm_time", 0)
-            if img and (time.time() - ts) < ALARM_IMAGE_MAX_AGE:
-                self._last_image = img
-                return img
-
-        if self._last_image:
-            return self._last_image
+        await self.coordinator.async_wait_for_alarm_image(self._serial_number)
+        if alarm := self._recent_alarm():
+            return alarm
 
         url = self._get_device_icon_url()
         if not url:
-            _LOGGER.debug("No image source for %s", self._attr_name)
+            return None
+        if self._icon and self._icon[0] == url:
+            _, self.content_type, data = self._icon
+            return data
+
+        if (self._icon_failure and self._icon_failure[0] == url
+                and time.monotonic() < self._icon_failure[1]):
             return None
 
         try:
@@ -425,11 +418,19 @@ class CloudEdgeCamera(
             ) as resp:
                 resp.raise_for_status()
                 data = await resp.read()
-                response_type = resp.headers.get("Content-Type", "").split(";", 1)[0]
-                if response_type.startswith("image/"):
-                    self.content_type = response_type
-                self._last_image = data
+                response_type = infer_image_type(data)
+                if response_type == "image/webp" and data[8:12] != b"WEBP":
+                    response_type = None
+                if alarm := self._recent_alarm():
+                    return alarm
+                if not response_type:
+                    self._icon_failure = (url, time.monotonic() + 120)
+                    return None
+                self._icon_failure = None
+                self.content_type = response_type
+                self._icon = (url, response_type, data)
                 return data
         except Exception as err:
-            _LOGGER.debug("Could not fetch device icon for %s: %s", self._attr_name, err)
+            self._icon_failure = (url, time.monotonic() + 120)
+            _LOGGER.debug("Could not fetch device icon for %s: %s", self._attr_name, type(err).__name__)
             return None

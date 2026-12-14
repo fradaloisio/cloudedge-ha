@@ -3,8 +3,9 @@
     "step": {
       "user": {
         "title": "CloudEdge",
-        "description": "Set up your CloudEdge account",
+        "description": "Choose the app you used to register your account. Cococam is experimental.",
         "data": {
+          "application": "Application",
           "username": "Email",
           "password": "Password",
           "country_code": "Country Code",
@@ -14,7 +15,7 @@
       },
       "reauth_confirm": {
         "title": "CloudEdge",
-        "description": "Re-authenticate your CloudEdge account {username}",
+        "description": "Sign in again with the account {username}",
         "data": {
           "username": "Email",
           "password": "Password",
@@ -27,8 +28,10 @@
     "error": {
       "cannot_connect": "Failed to connect to CloudEdge API",
       "invalid_auth": "Invalid authentication credentials",
-      "invalid_email": "Enter the email address of your CloudEdge account",
-      "unknown": "Unexpected error occurred"
+      "invalid_email": "Enter your account email address",
+      "unknown": "Unexpected error occurred",
+      "account_rejected": "Login rejected (1017/1018). Check your credentials, country and selected application.",
+      "unsupported_profile": "This version of pycloudedge does not support the selected app. Update the integration."
     },
     "abort": {
       "already_configured": "Account is already configured",
@@ -53,6 +56,13 @@
           "battery_keepalive": "When off, the camera ends each live window on its own after about 2 minutes, and the picture freezes for up to a minute while the next window opens.",
           "stream_audio": "Turn off for a video-only stream, for example if playback stalls."
         }
+      }
+    }
+  },
+  "entity": {
+    "image": {
+      "last_alarm": {
+        "name": "Last alarm"
       }
     }
   },
