@@ -43,6 +43,14 @@
     "step": {
       "init": {
         "title": "Opzioni CloudEdge",
+        "menu_options": {
+          "settings": "Aggiornamento e diretta",
+          "recordings": "Salva le registrazioni della scheda SD (sperimentale)",
+          "video_password": "Password video di una telecamera"
+        }
+      },
+      "settings": {
+        "title": "Opzioni CloudEdge",
         "description": "Salvare una modifica ricarica l'integrazione e chiude le live in corso.",
         "data": {
           "refresh_interval": "Intervallo di aggiornamento (minuti)",
@@ -56,7 +64,46 @@
           "battery_keepalive": "Se disattivato, la camera chiude da sola ogni finestra di live dopo circa 2 minuti, e l'immagine resta ferma fino a un minuto mentre si apre la finestra successiva.",
           "stream_audio": "Disattiva per uno stream solo video, per esempio se la riproduzione si blocca."
         }
+      },
+      "recordings": {
+        "title": "Salva le registrazioni della scheda SD (sperimentale)",
+        "description": "Quando una telecamera segnala un movimento o una persona, Home Assistant apre la sessione P2P, attende che la telecamera finisca la registrazione e la salva come MP4 con un'anteprima JPG. La diretta ha la precedenza e si ferma solo mentre si scarica una clip. Il supporto dipende dal firmware della telecamera. Il salvataggio ricarica l'integrazione e chiude le dirette in corso.\n\nL'elenco delle registrazioni invia la chiave completa del dispositivo e, se impostata, la password video in un'intestazione HTTP Basic. Il tunnel P2P la trasporta senza cifratura: chiunque possa leggere il traffico, compreso un server relay, può recuperarle.",
+        "data": {
+          "recordings": "Salva le registrazioni della scheda SD",
+          "recordings_path": "Cartella",
+          "recordings_retention_days": "Conserva le registrazioni (giorni)",
+          "recordings_max_size_gb": "Dimensione massima della cartella (GB)",
+          "recordings_min_free_mb": "Spazio libero minimo (MB)",
+          "recordings_audio": "Salva l'audio",
+          "recordings_backfill": "Scarica anche le registrazioni precedenti",
+          "recordings_backfill_hours": "Scarica le registrazioni precedenti ogni (ore)"
+        },
+        "data_description": {
+          "recordings_path": "Sotto /media le registrazioni compaiono nel browser multimediale.",
+          "recordings_retention_days": "0 le conserva senza limite di età.",
+          "recordings_max_size_gb": "Le registrazioni più vecchie vengono eliminate per prime. 0 toglie il limite.",
+          "recordings_min_free_mb": "Sotto questo valore non viene salvata nessuna registrazione e compare un avviso di riparazione.",
+          "recordings_backfill": "Disattivato: si salvano solo le registrazioni degli eventi ricevuti da Home Assistant. Attivato: anche le altre registrazioni del giorno e, a intervalli, quelle mancanti dei giorni conservati. Risveglia le telecamere a batteria.",
+          "recordings_backfill_hours": "0 disattiva l'intervallo."
+        }
+      },
+      "video_password": {
+        "title": "Password video",
+        "description": "Inserisci la password video impostata per una telecamera nell'app CloudEdge. Senza di essa la telecamera ignora Home Assistant: niente diretta e nessuna registrazione. Lascia il campo vuoto per eliminare la password salvata. Il salvataggio ricarica l'integrazione e chiude le dirette in corso.\n\nTelecamere con password salvata: {stored}",
+        "data": {
+          "camera": "Telecamera",
+          "video_password": "Password video"
+        }
       }
+    },
+    "error": {
+      "recordings_path_not_absolute": "Inserisci un percorso assoluto, ad esempio /media/cloudedge.",
+      "recordings_path_not_allowed": "Home Assistant non può scrivere in questa cartella. Usa una cartella sotto /media o aggiungila a allowlist_external_dirs.",
+      "recordings_path_not_folder": "Questo è un file, non una cartella.",
+      "recordings_path_not_writable": "Home Assistant non può scrivere in questa cartella."
+    },
+    "abort": {
+      "no_cameras": "Nessuna telecamera è ancora nota."
     }
   },
   "entity": {
@@ -77,6 +124,14 @@
           }
         }
       }
+    },
+    "recordings_low_disk_space": {
+      "title": "Spazio su disco insufficiente per le registrazioni CloudEdge",
+      "description": "Per {path} restano meno di {min_free_mb} MB liberi. Nessuna registrazione viene salvata finché non c'è più spazio. Libera spazio, oppure riduci la conservazione o la dimensione massima della cartella nelle opzioni di CloudEdge."
+    },
+    "video_password_missing": {
+      "title": "{camera} richiede la password video",
+      "description": "Per {camera} è impostata una password video nell'app CloudEdge. Senza di essa la telecamera ignora Home Assistant: niente diretta e nessuna registrazione. Inseriscila nelle opzioni di CloudEdge in \"Password video di una telecamera\"."
     }
   }
 }

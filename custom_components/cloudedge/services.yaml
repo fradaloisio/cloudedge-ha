@@ -108,3 +108,33 @@ clear_cache:
   name: Clear Cache
   description: Delete the saved CloudEdge session file. The current session goes on; the next login (after a restart, a reload or a rejected session) starts a new one, which logs the account out of the phone app.
   fields: {}
+
+sync_recordings:
+  name: Sync Recordings
+  description: >-
+    Download the SD card recordings missing in the recordings folder now.
+    Wakes battery cameras. Needs "Save SD card recordings" in the
+    integration options.
+  fields:
+    device_name:
+      name: Device Name
+      description: Only this camera. Leave empty for all cameras.
+      required: false
+      selector:
+        text:
+    device_id:
+      name: Device ID
+      description: Only this camera (takes precedence over device_name).
+      required: false
+      selector:
+        text:
+    days:
+      name: Days
+      description: How many days back, today included.
+      required: false
+      default: 1
+      selector:
+        number:
+          min: 1
+          max: 7
+          mode: box

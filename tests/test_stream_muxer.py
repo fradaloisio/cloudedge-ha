@@ -118,6 +118,8 @@ class ScriptedCamera:
                 "serial_number": serial, "device_id": serial, "type_id": 1,
             },
             notify_stream_state_changed=lambda: None,
+            video_password=lambda serial: None,
+            release_recording_session=lambda serial: None,
             set_runtime_connection_status=lambda serial, status: None,
             **extra,
         )
@@ -343,6 +345,8 @@ def test_idle_muxer_is_retired_without_waiting_for_sigterm(video_units, retire):
     coordinator = SimpleNamespace(
         client=None,
         notify_stream_state_changed=lambda: None,
+        video_password=lambda serial: None,
+        release_recording_session=lambda serial: None,
         notify_stream_source_changed=lambda serial, close: (close(), True)[1],
     )
     bridge = CloudEdgeStreamBridge(coordinator, f"retire-{codec}")

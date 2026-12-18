@@ -555,6 +555,8 @@ class LiveView:
             client=client,
             get_device_for_stream=lambda serial: dict(DEVICE, bps2=dict(DEVICE["bps2"])),
             notify_stream_state_changed=lambda: None,
+            video_password=lambda serial: None,
+            release_recording_session=lambda serial: None,
             set_runtime_connection_status=lambda serial, status: None,
             notify_stream_source_changed=lambda serial, close: (
                 self.source_changes.append(serial), close(), True

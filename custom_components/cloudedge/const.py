@@ -12,6 +12,17 @@ CONF_REFRESH_INTERVAL = "refresh_interval"
 CONF_BATTERY_MAX_LIVE_MINUTES = "battery_max_live_minutes"
 CONF_BATTERY_KEEPALIVE = "battery_keepalive"
 CONF_STREAM_AUDIO = "stream_audio"
+# SD card recordings saved to Home Assistant (experimental)
+CONF_RECORDINGS = "recordings"
+CONF_RECORDINGS_PATH = "recordings_path"
+CONF_RECORDINGS_RETENTION_DAYS = "recordings_retention_days"
+CONF_RECORDINGS_MAX_SIZE_GB = "recordings_max_size_gb"
+CONF_RECORDINGS_MIN_FREE_MB = "recordings_min_free_mb"
+CONF_RECORDINGS_BACKFILL = "recordings_backfill"
+CONF_RECORDINGS_BACKFILL_HOURS = "recordings_backfill_hours"
+CONF_RECORDINGS_AUDIO = "recordings_audio"
+# Video passwords set in the vendor app, by serial number
+CONF_VIDEO_PASSWORDS = "video_passwords"
 
 # Default values
 DEFAULT_REFRESH_INTERVAL = 5  # minutes
@@ -21,6 +32,19 @@ DEFAULT_BATTERY_MAX_LIVE_MINUTES = 10  # 0 = no limit
 MAX_BATTERY_MAX_LIVE_MINUTES = 120
 DEFAULT_BATTERY_KEEPALIVE = True
 DEFAULT_STREAM_AUDIO = True
+# Off until enabled: every download keeps a battery camera awake longer.
+DEFAULT_RECORDINGS = False
+DEFAULT_RECORDINGS_PATH = "/media/cloudedge"
+DEFAULT_RECORDINGS_RETENTION_DAYS = 7  # 0 = no age limit
+MAX_RECORDINGS_RETENTION_DAYS = 365
+DEFAULT_RECORDINGS_MAX_SIZE_GB = 0.0  # 0 = no size limit
+DEFAULT_RECORDINGS_MIN_FREE_MB = 1024
+DEFAULT_RECORDINGS_BACKFILL = False
+DEFAULT_RECORDINGS_BACKFILL_HOURS = 24
+MAX_RECORDINGS_BACKFILL_HOURS = 168
+DEFAULT_RECORDINGS_AUDIO = True
+# IoT 216: the camera has a video password; the cloud does not hand it out.
+VIDEO_PASSWORD_SET_CODE = "216"
 DEFAULT_COUNTRY_CODE = "US"
 DEFAULT_PHONE_CODE = "+1"
 

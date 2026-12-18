@@ -402,3 +402,50 @@ def test_get_device_info_fallback_never_publishes_the_alarm_jpeg(tmp_path):
         assert info["configuration"]["154"]["value"] == 75
 
     asyncio.run(run())
+
+
+def test_sync_recordings_refuses_a_device_that_is_no_camera(tmp_path):
+    async def run():
+        coordinator = make_coordinator(tmp_path)
+        coordinator.data = {
+            "sn-bell": {"name": "Chime", "device_id": "id-c", "serial_number": "sn-bell",
+                        "type_id": 99},
+        }
+        coordinator.recordings = Mock(options=Mock(enabled=True))
+        handlers = await registered_handlers(make_hass(coordinator))
+
+        with pytest.raises(HomeAssistantError, match="not a camera"):
+            await handlers["sync_recordings"](Mock(data={"device_id": "id-c", "days": 1}))
+        coordinator.recordings.sync.assert_not_called()
+
+    asyncio.run(run())
+
+
+def test_sync_recordings_says_when_saving_recordings_is_off(tmp_path):
+    async def run():
+        coordinator = make_coordinator(tmp_path)
+        coordinator.recordings = Mock(options=Mock(enabled=False))
+        handlers = await registered_handlers(make_hass(coordinator))
+
+        with pytest.raises(HomeAssistantError, match="Saving recordings is off"):
+            await handlers["sync_recordings"](Mock(data={"days": 1}))
+        coordinator.recordings.sync.assert_not_called()
+
+    asyncio.run(run())
+
+
+def test_sync_recordings_fetches_the_targeted_camera(tmp_path):
+    async def run():
+        coordinator = make_coordinator(tmp_path)
+        coordinator.data = {
+            "sn-a": {"name": "Garden", "device_id": "id-a", "serial_number": "sn-a",
+                     "type_id": 5},
+        }
+        coordinator.recordings = Mock(options=Mock(enabled=True))
+        handlers = await registered_handlers(make_hass(coordinator))
+
+        await handlers["sync_recordings"](Mock(data={"device_id": "id-a", "days": 3}))
+
+        coordinator.recordings.sync.assert_called_once_with(["sn-a"], 3)
+
+    asyncio.run(run())

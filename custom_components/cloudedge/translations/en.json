@@ -43,6 +43,14 @@
     "step": {
       "init": {
         "title": "CloudEdge options",
+        "menu_options": {
+          "settings": "Polling and live view",
+          "recordings": "Save SD card recordings (experimental)",
+          "video_password": "Video password of a camera"
+        }
+      },
+      "settings": {
+        "title": "CloudEdge options",
         "description": "Saving a change reloads the integration and ends the live views in progress.",
         "data": {
           "refresh_interval": "Refresh interval (minutes)",
@@ -56,7 +64,46 @@
           "battery_keepalive": "When off, the camera ends each live window on its own after about 2 minutes, and the picture freezes for up to a minute while the next window opens.",
           "stream_audio": "Turn off for a video-only stream, for example if playback stalls."
         }
+      },
+      "recordings": {
+        "title": "Save SD card recordings (experimental)",
+        "description": "When a camera reports motion or a person, Home Assistant opens its P2P session, waits until the camera has finished the recording and saves it as MP4 with a JPG thumbnail. Live view has priority and is paused only while a clip downloads. Support depends on the camera firmware. Saving reloads the integration and ends the live views in progress.\n\nListing the recordings sends the camera's full device key and, if set, its video password in an HTTP Basic header. The P2P tunnel carries it without encryption: anyone who can read the traffic, including a relay server, can recover them.",
+        "data": {
+          "recordings": "Save SD card recordings",
+          "recordings_path": "Folder",
+          "recordings_retention_days": "Keep recordings (days)",
+          "recordings_max_size_gb": "Maximum folder size (GB)",
+          "recordings_min_free_mb": "Minimum free disk space (MB)",
+          "recordings_audio": "Save audio",
+          "recordings_backfill": "Also fetch older recordings",
+          "recordings_backfill_hours": "Fetch older recordings every (hours)"
+        },
+        "data_description": {
+          "recordings_path": "Below /media the recordings show up in the media browser.",
+          "recordings_retention_days": "0 keeps them without an age limit.",
+          "recordings_max_size_gb": "The oldest recordings are deleted first. 0 removes the limit.",
+          "recordings_min_free_mb": "Below this, no recording is saved and a repair issue appears.",
+          "recordings_backfill": "Off: only the recordings of events Home Assistant received are saved. On: the other recordings of the day too, and on a schedule the missing ones of the kept days. Wakes battery cameras.",
+          "recordings_backfill_hours": "0 turns the schedule off."
+        }
+      },
+      "video_password": {
+        "title": "Video password",
+        "description": "Enter the video password set for a camera in the CloudEdge app. Without it the camera ignores Home Assistant: no live view and no recordings. Leave the field empty to remove the stored password. Saving reloads the integration and ends the live views in progress.\n\nCameras with a stored password: {stored}",
+        "data": {
+          "camera": "Camera",
+          "video_password": "Video password"
+        }
       }
+    },
+    "error": {
+      "recordings_path_not_absolute": "Enter an absolute path, for example /media/cloudedge.",
+      "recordings_path_not_allowed": "Home Assistant may not write to this folder. Use a folder below /media or add it to allowlist_external_dirs.",
+      "recordings_path_not_folder": "This is a file, not a folder.",
+      "recordings_path_not_writable": "Home Assistant cannot write to this folder."
+    },
+    "abort": {
+      "no_cameras": "No camera is known yet."
     }
   },
   "entity": {
@@ -77,6 +124,14 @@
           }
         }
       }
+    },
+    "recordings_low_disk_space": {
+      "title": "Too little disk space for CloudEdge recordings",
+      "description": "Less than {min_free_mb} MB are free for {path}. No recordings are saved until there is more space. Free some space, or lower the retention or the maximum folder size in the CloudEdge options."
+    },
+    "video_password_missing": {
+      "title": "{camera} needs its video password",
+      "description": "A video password is set for {camera} in the CloudEdge app. Without it the camera ignores Home Assistant: no live view and no recordings. Enter it in the CloudEdge options under \"Video password of a camera\"."
     }
   }
 }

@@ -61,6 +61,8 @@ class SessionHarness:
                 "serial_number": "sn", "device_id": "id", "type_id": 1,
             },
             notify_stream_state_changed=lambda: None,
+            video_password=lambda serial: None,
+            release_recording_session=lambda serial: None,
         )
         self.bridge = CloudEdgeStreamBridge(coordinator, "sn")
         self.bridge._stream_server = Mock()

@@ -12,7 +12,15 @@ import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import FlowResult
-from homeassistant.helpers.selector import SelectSelector, SelectSelectorConfig, SelectSelectorMode
+from homeassistant.helpers.selector import (
+    SelectOptionDict,
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
+    TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
+)
 from homeassistant.exceptions import HomeAssistantError
 
 from .app_profile import (
@@ -32,13 +40,25 @@ from .const import (
     CONF_BATTERY_KEEPALIVE,
     CONF_BATTERY_MAX_LIVE_MINUTES,
     CONF_STREAM_AUDIO,
+    CONF_RECORDINGS,
+    CONF_RECORDINGS_AUDIO,
+    CONF_RECORDINGS_BACKFILL,
+    CONF_RECORDINGS_BACKFILL_HOURS,
+    CONF_RECORDINGS_MAX_SIZE_GB,
+    CONF_RECORDINGS_MIN_FREE_MB,
+    CONF_RECORDINGS_PATH,
+    CONF_RECORDINGS_RETENTION_DAYS,
+    CONF_VIDEO_PASSWORDS,
+    MAX_RECORDINGS_BACKFILL_HOURS,
+    MAX_RECORDINGS_RETENTION_DAYS,
     DEFAULT_REFRESH_INTERVAL,
     DEFAULT_COUNTRY_CODE,
     DEFAULT_PHONE_CODE,
     COUNTRY_CODES,
     MAX_BATTERY_MAX_LIVE_MINUTES,
 )
-from .options import entry_options
+from .entity import is_camera_device
+from .options import entry_options, recording_entry_options, video_passwords
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -76,6 +96,49 @@ OPTIONS_SCHEMA = vol.Schema(
         vol.Required(CONF_STREAM_AUDIO): bool,
     }
 )
+
+RECORDINGS_SCHEMA = vol.Schema(
+    {
+        vol.Required(CONF_RECORDINGS): bool,
+        vol.Required(CONF_RECORDINGS_PATH): str,
+        vol.Required(CONF_RECORDINGS_RETENTION_DAYS): vol.All(
+            vol.Coerce(int), vol.Range(min=0, max=MAX_RECORDINGS_RETENTION_DAYS)
+        ),
+        vol.Required(CONF_RECORDINGS_MAX_SIZE_GB): vol.All(
+            vol.Coerce(float), vol.Range(min=0)
+        ),
+        vol.Required(CONF_RECORDINGS_MIN_FREE_MB): vol.All(
+            vol.Coerce(int), vol.Range(min=0)
+        ),
+        vol.Required(CONF_RECORDINGS_AUDIO): bool,
+        vol.Required(CONF_RECORDINGS_BACKFILL): bool,
+        vol.Required(CONF_RECORDINGS_BACKFILL_HOURS): vol.All(
+            vol.Coerce(int), vol.Range(min=0, max=MAX_RECORDINGS_BACKFILL_HOURS)
+        ),
+    }
+)
+
+CONF_CAMERA = "camera"
+CONF_VIDEO_PASSWORD = "video_password"
+
+
+def recordings_path_error(hass: HomeAssistant, path: str) -> str | None:
+    """Return the error key for a folder Home Assistant may not write.
+
+    Blocking (file system checks): run it in the executor.
+    """
+    if not os.path.isabs(path):
+        return "recordings_path_not_absolute"
+    if not hass.config.is_allowed_path(path):
+        return "recordings_path_not_allowed"
+    if os.path.exists(path) and not os.path.isdir(path):
+        return "recordings_path_not_folder"
+    existing = path
+    while not os.path.exists(existing):
+        existing = os.path.dirname(existing)
+    if not os.access(existing, os.W_OK):
+        return "recordings_path_not_writable"
+    return None
 
 
 async def validate_input(hass: HomeAssistant, data: dict[str, Any]) -> dict[str, Any]:
@@ -283,22 +346,107 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 
 class OptionsFlowHandler(config_entries.OptionsFlowWithReload):
-    """Polling and live-stream options. Saving a change reloads the entry."""
+    """Polling, live-stream and recording options. A change reloads the entry."""
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
-        """Show the options with their current values, then store them."""
+        """Choose which options to change."""
+        return self.async_show_menu(
+            step_id="init", menu_options=["settings", "recordings", "video_password"]
+        )
+
+    def _store(self, changes: dict[str, Any], current: dict[str, Any]) -> FlowResult:
+        if changes == current:
+            # Nothing changed: storing the defaults an entry made before
+            # the options holds would still reload it, ending live views.
+            return self.async_create_entry(data=dict(self.config_entry.options))
+        return self.async_create_entry(data={**self.config_entry.options, **changes})
+
+    async def async_step_settings(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Polling and live-stream options."""
         if user_input is not None:
-            if user_input == entry_options(self.config_entry):
-                # Nothing changed: storing the defaults an entry made before
-                # the options holds would still reload it, ending live views.
-                return self.async_create_entry(data=dict(self.config_entry.options))
-            return self.async_create_entry(data=user_input)
+            return self._store(user_input, entry_options(self.config_entry))
         return self.async_show_form(
-            step_id="init",
+            step_id="settings",
             data_schema=self.add_suggested_values_to_schema(
                 OPTIONS_SCHEMA, entry_options(self.config_entry)
+            ),
+        )
+
+    async def async_step_recordings(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Saving SD card recordings."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            user_input[CONF_RECORDINGS_PATH] = os.path.normpath(
+                user_input[CONF_RECORDINGS_PATH].strip()
+            )
+            error = user_input[CONF_RECORDINGS] and await self.hass.async_add_executor_job(
+                recordings_path_error, self.hass, user_input[CONF_RECORDINGS_PATH]
+            )
+            if error:
+                errors[CONF_RECORDINGS_PATH] = error
+            else:
+                return self._store(
+                    user_input, recording_entry_options(self.config_entry)
+                )
+        return self.async_show_form(
+            step_id="recordings",
+            data_schema=self.add_suggested_values_to_schema(
+                RECORDINGS_SCHEMA,
+                user_input or recording_entry_options(self.config_entry),
+            ),
+            errors=errors,
+        )
+
+    async def async_step_video_password(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """The video password of one camera; empty removes it."""
+        if user_input is not None:
+            passwords = video_passwords(self.config_entry)
+            password = user_input.get(CONF_VIDEO_PASSWORD) or ""
+            if password:
+                passwords[user_input[CONF_CAMERA]] = password
+            else:
+                passwords.pop(user_input[CONF_CAMERA], None)
+            return self._store(
+                {CONF_VIDEO_PASSWORDS: passwords},
+                {CONF_VIDEO_PASSWORDS: video_passwords(self.config_entry)},
+            )
+        coordinator = self.hass.data.get(DOMAIN, {}).get(self.config_entry.entry_id)
+        devices = getattr(coordinator, "data", None) or {}
+        cameras = [
+            SelectOptionDict(value=serial, label=device.get("name") or serial)
+            for serial, device in devices.items()
+            if is_camera_device(device)
+        ]
+        if not cameras:
+            return self.async_abort(reason="no_cameras")
+        stored = video_passwords(self.config_entry)
+        return self.async_show_form(
+            step_id="video_password",
+            description_placeholders={
+                "stored": ", ".join(
+                    sorted(camera["label"] for camera in cameras if camera["value"] in stored)
+                )
+                or "-"
+            },
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_CAMERA): SelectSelector(
+                        SelectSelectorConfig(
+                            options=cameras, mode=SelectSelectorMode.DROPDOWN
+                        )
+                    ),
+                    vol.Optional(CONF_VIDEO_PASSWORD): TextSelector(
+                        TextSelectorConfig(type=TextSelectorType.PASSWORD)
+                    ),
+                }
             ),
         )
 
