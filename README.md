@@ -272,6 +272,9 @@ and pair the camera again if you published them.
 
 Experimental, off by default. Support may vary by camera firmware.
 
+Use a separate recordings folder for each account. Retention and size limits
+apply to all matching clips in that folder, including those from other accounts.
+
 When a camera reports motion or a person, Home Assistant opens the camera's
 P2P session right away, while the camera is awake and recording. Every few
 seconds it asks the camera for its recordings of the day. The camera lists a
@@ -284,17 +287,18 @@ push counts as its recording: if the camera recorded without a push of its
 own just before, that recording is saved instead of the push's own one,
 which the backfill or `cloudedge.sync_recordings` then fetches. If no recording is listed
 within a minute of the last push, it gives up. Further pushes during that
-time are handled in the same session, for at most 5 minutes; then the camera
-rests for a minute and pushes are ignored, so that wind or a busy street does
-not keep a battery camera awake. A camera that fails three times in a row
-(for example a missing video password) is left alone for a minute, doubling
-up to 30 minutes, before the next push tries again.
+time are handled in the same session. Between polling cycles the job checks a
+five-minute limit. When it reaches the limit, the camera rests for a minute
+and ignores pushes. Fetching older recordings can exceed this limit.
+A camera that fails three times in a row (for example a missing video password)
+is left alone for a minute, doubling up to 30 minutes, before the next push tries again.
 
 The MP4 keeps the camera's own frame timestamps, so it plays at the speed it
 was recorded. The video is copied as the camera sent it (H.264 or HEVC), the
-audio converted to AAC. A playback that lost frames or broke off is not
-saved. It is tried again while the event is still being followed; after
-that, the backfill or `cloudedge.sync_recordings` fetches it.
+audio converted to AAC. The integration checks for missing frames and
+retries incomplete playback while following an event. A long clip can still be
+truncated at the video buffer limit. If a clip is missing after a write error, use
+`cloudedge.sync_recordings` to retry.
 
 The camera's clock runs in local time; its time zone is taken to be Home
 Assistant's.
@@ -324,7 +328,7 @@ folder: the backfill then fetches its kept recordings again.
 | Maximum folder size | 0 GB | The oldest recordings are deleted first, and none older is fetched while the folder is full. `0` removes the limit. |
 | Minimum free disk space | 1024 MB | Below this, no recording is saved and a repair issue appears. |
 | Save audio | On | |
-| Also fetch older recordings | Off | Off: only the recordings of events Home Assistant received. If Home Assistant was offline, those recordings stay on the SD card. On: the other recordings of the event's day too, and on a schedule the missing ones of the kept days (at most 7). Recordings older than the retention are not fetched, and none while live view runs. Wakes battery cameras. |
+| Also fetch older recordings | Off | Off: only the recordings of events Home Assistant received. If Home Assistant was offline, those recordings stay on the SD card. On: the other recordings of the event's day too, and on a schedule the missing ones of the kept days (at most 7). Backfill skips an active live view. A live view started during a download may briefly pause. Wakes battery cameras. |
 | Fetch older recordings every | 24 hours | `0` turns the schedule off. |
 
 Clean-up runs after every saved clip and once a day. The
@@ -405,7 +409,7 @@ When testing changes in both repositories, install the corresponding local
 library before publishing the integration that requires it. Both `manifest.json`
 and `requirements-dev.txt` must pin the same library version.
 
-See [Release preparation](RELEASE.md) for the coordinated 1.7.0 / 0.3.0 release,
+See [Release preparation](RELEASE.md) for the 1.8.0 / 0.4.0 release,
 local artifact validation and publication order.
 
 ### Test with Docker

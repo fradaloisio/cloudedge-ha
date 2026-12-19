@@ -1,19 +1,25 @@
 # Changelog
 
-## Unreleased
+## 1.8.0
 
-- Save SD card recordings (experimental, off by default; support may vary
-  by firmware). A motion or person push opens the camera's session. Once
-  the camera lists the recording, it is saved as MP4, timed by the camera's
-  own frame timestamps, with a JPG thumbnail, and `cloudedge_recording_saved`
-  is fired. Live view keeps priority and shares its session. Retention in
-  days, a maximum folder size and a free space threshold with a repair
-  issue. Fetching older recordings and the `cloudedge.sync_recordings`
-  action are optional.
-- Video password per camera, for live view and recordings. A camera with a
-  password set in the app but none entered raises a repair issue.
-- The options are now a menu: polling and live view, recordings, video password.
+A special thank you to @jojeji for his contributions to both pycloudedge and cloudedge-ha, making SD card recording downloads and video password support possible.
+
+### What's new
+
+- Save SD card recordings as MP4 files with JPG previews when Home Assistant receives a motion or person alert. Use the `cloudedge_recording_saved` event in automations.
+- Choose how long to keep clips, limit disk usage and set a minimum amount of free space. You can also fetch older clips on a schedule or run `cloudedge.sync_recordings` manually.
+- Set a video password for each camera under **Configure**. Home Assistant shows a repair notice if a camera needs a password.
 - Update to [pycloudedge 0.4.0](https://github.com/fradaloisio/pycloudedge/releases/tag/v0.4.0).
+
+### Before enabling recordings
+
+SD card downloads are experimental and **off by default**. Automatic backfill is also off by default. Support varies by camera firmware.
+
+- Use a separate folder for each account. Cleanup applies to all matching clips in the selected folder.
+- Listing recordings sends the device key and any video password in an unencrypted HTTP Basic header through the P2P tunnel. Only enable downloads if you trust the network path and any TURN relay.
+- Fetching older clips can wake battery cameras and run longer than five minutes. Playback can briefly pause live view.
+
+Requires Home Assistant 2026.9.4 or newer. Restart Home Assistant after updating.
 
 ## 1.7.0
 
