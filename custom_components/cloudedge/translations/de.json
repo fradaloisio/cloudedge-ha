@@ -1,0 +1,137 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "CloudEdge",
+        "description": "Wähle die App, mit der du dein Konto registriert hast. Cococam ist experimentell.",
+        "data": {
+          "application": "App",
+          "username": "E-Mail",
+          "password": "Passwort",
+          "country_code": "Ländercode",
+          "phone_code": "Telefonvorwahl",
+          "refresh_interval": "Aktualisierungsintervall (Minuten)"
+        }
+      },
+      "reauth_confirm": {
+        "title": "CloudEdge",
+        "description": "Melde dich erneut mit dem Konto {username} an",
+        "data": {
+          "username": "E-Mail",
+          "password": "Passwort",
+          "country_code": "Ländercode",
+          "phone_code": "Telefonvorwahl",
+          "refresh_interval": "Aktualisierungsintervall (Minuten)"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Verbindung zur CloudEdge-API fehlgeschlagen",
+      "invalid_auth": "Ungültige Anmeldedaten",
+      "invalid_email": "Gib die E-Mail-Adresse deines Kontos ein",
+      "unknown": "Unerwarteter Fehler",
+      "account_rejected": "Anmeldung abgelehnt (1017/1018). Prüfe Anmeldedaten, Land und gewählte App.",
+      "unsupported_profile": "Diese Version von pycloudedge unterstützt die gewählte App nicht. Aktualisiere die Integration."
+    },
+    "abort": {
+      "already_configured": "Das Konto ist bereits eingerichtet",
+      "reauth_successful": "Die erneute Anmeldung war erfolgreich",
+      "unknown": "Unerwarteter Fehler"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "CloudEdge-Optionen",
+        "menu_options": {
+          "settings": "Abfrage und Live-Ansicht",
+          "recordings": "Aufnahmen der SD-Karte speichern (experimentell)",
+          "video_password": "Video-Passwort einer Kamera"
+        }
+      },
+      "settings": {
+        "title": "CloudEdge-Optionen",
+        "description": "Beim Speichern wird die Integration neu geladen, laufende Live-Ansichten werden beendet.",
+        "data": {
+          "refresh_interval": "Aktualisierungsintervall (Minuten)",
+          "battery_max_live_minutes": "Akku-Kameras: maximale Live-Dauer (Minuten)",
+          "battery_keepalive": "Akku-Kameras: weiter streamen, solange jemand zuschaut",
+          "stream_audio": "Kamera-Ton im Live-Stream"
+        },
+        "data_description": {
+          "refresh_interval": "Wie oft Gerätestatus und Einstellungen aus der Cloud gelesen werden.",
+          "battery_max_live_minutes": "Danach endet die Live-Ansicht und die Kamera ruht: zuerst 1 Minute, dann jeweils doppelt so lange bis zu 1 Stunde, solange ein Zuschauer verbunden bleibt. 0 hebt die Grenze auf.",
+          "battery_keepalive": "Aus: Die Kamera beendet jedes Live-Fenster nach etwa 2 Minuten von selbst, und das Bild steht bis zu einer Minute still, bis das nächste Fenster offen ist.",
+          "stream_audio": "Ausschalten für einen Stream nur mit Bild, zum Beispiel wenn die Wiedergabe hängt."
+        }
+      },
+      "recordings": {
+        "title": "Aufnahmen der SD-Karte speichern (experimentell)",
+        "description": "Meldet eine Kamera Bewegung oder eine Person, öffnet Home Assistant ihre P2P-Sitzung, wartet, bis die Kamera die Aufnahme beendet hat, und speichert sie als MP4 mit einem JPG-Vorschaubild. Die Live-Ansicht hat Vorrang und pausiert nur, solange ein Clip geladen wird. Ob es funktioniert, hängt von der Firmware der Kamera ab. Beim Speichern wird die Integration neu geladen, laufende Live-Ansichten werden beendet.\n\nBeim Abrufen der Aufnahmeliste werden der vollständige Geräteschlüssel der Kamera und, falls gesetzt, ihr Video-Passwort in einem HTTP-Basic-Header gesendet. Der P2P-Tunnel überträgt ihn unverschlüsselt: Wer den Verkehr mitlesen kann, auch ein Relay-Server, kann beides auslesen.",
+        "data": {
+          "recordings": "Aufnahmen der SD-Karte speichern",
+          "recordings_path": "Ordner",
+          "recordings_retention_days": "Aufnahmen behalten (Tage)",
+          "recordings_max_size_gb": "Maximale Ordnergröße (GB)",
+          "recordings_min_free_mb": "Mindestens freier Speicherplatz (MB)",
+          "recordings_audio": "Ton speichern",
+          "recordings_backfill": "Auch ältere Aufnahmen holen",
+          "recordings_backfill_hours": "Ältere Aufnahmen holen alle (Stunden)"
+        },
+        "data_description": {
+          "recordings_path": "Unter /media erscheinen die Aufnahmen im Medienbrowser.",
+          "recordings_retention_days": "0 behält sie ohne Altersgrenze.",
+          "recordings_max_size_gb": "Die ältesten Aufnahmen werden zuerst gelöscht. 0 hebt die Grenze auf.",
+          "recordings_min_free_mb": "Darunter wird keine Aufnahme gespeichert, und eine Reparaturmeldung erscheint.",
+          "recordings_backfill": "Aus: Nur die Aufnahmen von Ereignissen, die Home Assistant empfangen hat, werden gespeichert. An: auch die übrigen Aufnahmen des Tages und nach Zeitplan die fehlenden der behaltenen Tage. Weckt Akku-Kameras.",
+          "recordings_backfill_hours": "0 schaltet den Zeitplan aus."
+        }
+      },
+      "video_password": {
+        "title": "Video-Passwort",
+        "description": "Gib das Video-Passwort ein, das in der CloudEdge-App für eine Kamera gesetzt ist. Ohne es ignoriert die Kamera Home Assistant: keine Live-Ansicht und keine Aufnahmen. Lass das Feld leer, um das gespeicherte Passwort zu entfernen. Beim Speichern wird die Integration neu geladen, laufende Live-Ansichten werden beendet.\n\nKameras mit gespeichertem Passwort: {stored}",
+        "data": {
+          "camera": "Kamera",
+          "video_password": "Video-Passwort"
+        }
+      }
+    },
+    "error": {
+      "recordings_path_not_absolute": "Gib einen absoluten Pfad ein, zum Beispiel /media/cloudedge.",
+      "recordings_path_not_allowed": "Home Assistant darf in diesen Ordner nicht schreiben. Nimm einen Ordner unter /media oder trage ihn in allowlist_external_dirs ein.",
+      "recordings_path_not_folder": "Das ist eine Datei, kein Ordner.",
+      "recordings_path_not_writable": "Home Assistant kann in diesen Ordner nicht schreiben."
+    },
+    "abort": {
+      "no_cameras": "Es ist noch keine Kamera bekannt."
+    }
+  },
+  "entity": {
+    "image": {
+      "last_alarm": {
+        "name": "Letzter Alarm"
+      }
+    }
+  },
+  "issues": {
+    "preload_battery_camera": {
+      "title": "\"Kamerastream vorladen\" hält {camera} wach",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "\"Kamerastream vorladen\" hält {camera} wach",
+            "description": "{camera} läuft mit Akku. Ist \"Kamerastream vorladen\" eingeschaltet, hält Home Assistant den Live-Stream offen, auch wenn niemand zuschaut: Die Kamera wird immer wieder geweckt, und der Akku entlädt sich.\n\nBestätige, um das Vorladen für diese Kamera auszuschalten."
+          }
+        }
+      }
+    },
+    "recordings_low_disk_space": {
+      "title": "Zu wenig Speicherplatz für CloudEdge-Aufnahmen",
+      "description": "Für {path} sind weniger als {min_free_mb} MB frei. Bis wieder genug Platz ist, werden keine Aufnahmen gespeichert. Gib Speicherplatz frei oder verringere in den CloudEdge-Optionen die Aufbewahrungsdauer oder die maximale Ordnergröße."
+    },
+    "video_password_missing": {
+      "title": "{camera} braucht ihr Video-Passwort",
+      "description": "Für {camera} ist in der CloudEdge-App ein Video-Passwort gesetzt. Ohne es ignoriert die Kamera Home Assistant: keine Live-Ansicht und keine Aufnahmen. Trage es in den CloudEdge-Optionen unter \"Video-Passwort einer Kamera\" ein."
+    }
+  }
+}
