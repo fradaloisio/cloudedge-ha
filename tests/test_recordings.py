@@ -178,7 +178,7 @@ class Setup:
             recording_lends=lambda serial, streamer: (
                 streamer is self.live and streamer.alive
             ),
-            recording_end_loan=lambda serial, on_frame: None,
+            recording_end_loan=self.end_loan,
             video_password=lambda serial: PASSWORD,
         )
         hass = Mock()
@@ -202,6 +202,11 @@ class Setup:
             self.live.on_frame = on_frame
             return self.live
         return None
+
+    def end_loan(self, serial, on_frame):
+        # The real bridge only detaches the exact callback it received.
+        if self.live is not None and self.live.on_frame is on_frame:
+            self.live.on_frame = None
 
     def push(self):
         self.manager.async_on_push(SERIAL)
@@ -382,6 +387,22 @@ def test_running_live_view_lends_its_session_and_gets_its_picture_back(setup):
     assert len(test.saved()) == 1
     assert test.sessions == []  # never a second session
     assert test.live.resumed == 1 and not test.live.paused
+    assert test.live.on_frame is None
+
+
+@pytest.mark.parametrize("case", ["empty", "error", "postponed"])
+def test_live_callback_released_between_recording_polls(setup, case):
+    test = setup()
+    test.live = Streamer()
+    if case == "postponed":
+        test.camera.record(now(), seconds=60)
+    elif case == "error":
+        test.camera.on_list = Mock(side_effect=SdCardError("listing failed"))
+    job = recordings.CameraJob(test.manager, SERIAL, events=[now()])
+
+    assert job._step(job._pending_events())  # another poll is due
+    assert test.live.on_frame is None
+    assert test.live.alive and not test.live.paused
 
 
 def test_live_view_starting_ends_the_recording_session_and_takes_over(setup):

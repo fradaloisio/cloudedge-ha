@@ -29,7 +29,8 @@ import logging
 import os
 import threading
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
@@ -388,14 +389,14 @@ class CameraJob:
         earliest = min(event.when for event in pending) - CLOCK_SLACK
         days = sorted({earliest.date(), dt_util.now().date()})
         try:
-            sd_card, streamer, borrowed = self._sd_card(wake=False)
+            with self._sd_card(wake=False) as (sd_card, streamer, borrowed):
+                try:
+                    listed = [rec for day in days for rec in sd_card.recordings(day)]
+                except SdCardError as err:
+                    self._failed(self._unless_taken(err, streamer, borrowed))
+                    return True
         except SessionUnavailable as err:
             self._failed(err)
-            return True
-        try:
-            listed = [rec for day in days for rec in sd_card.recordings(day)]
-        except SdCardError as err:
-            self._failed(self._unless_taken(err, streamer, borrowed))
             return True
         self._note_newest(listed)
         wanted = [rec for rec in listed if rec.end >= earliest]
@@ -450,10 +451,14 @@ class CameraJob:
             try:
                 if self._manager.live_starting(self.serial_number):
                     raise SessionEnded("live view runs")
-                sd_card, streamer, borrowed = self._sd_card(wake=True)
-                if borrowed:
-                    self._manager.end_loan(self.serial_number, self._on_frame)
-                    raise SessionEnded("live view runs")
+                with self._sd_card(wake=True) as (sd_card, streamer, borrowed):
+                    if borrowed:
+                        raise SessionEnded("live view runs")
+                    try:
+                        recordings = sd_card.recordings(day)
+                    except SdCardError as err:
+                        self._failed(self._unless_taken(err, streamer, borrowed))
+                        return
             except SessionUnavailable as err:
                 if isinstance(err, SessionEnded):
                     _LOGGER.info(
@@ -462,11 +467,6 @@ class CameraJob:
                         self.serial_number,
                     )
                 self._failed(err)
-                return
-            try:
-                recordings = sd_card.recordings(day)
-            except SdCardError as err:
-                self._failed(self._unless_taken(err, streamer, borrowed))
                 return
             self._note_newest(recordings)
             for recording in sorted(recordings, key=lambda rec: rec.start, reverse=True):
@@ -511,22 +511,33 @@ class CameraJob:
         if sink is not None:
             sink(frame)
 
-    def _sd_card(self, *, wake: bool) -> tuple[SdCard, Any, bool]:
-        """Return the SD card, its logged-in streamer, and whether it is borrowed."""
-        streamer, borrowed = self._streamer(wake=wake)
-        device = self._manager.device(self.serial_number) or {}
-        return SdCard(streamer, device.get("host_key", "")), streamer, borrowed
+    @contextmanager
+    def _sd_card(self, *, wake: bool) -> Iterator[tuple[SdCard, Any, bool]]:
+        """Borrow live view only for the duration of one listing or playback."""
+        # Each access to self._on_frame creates a new bound method. The bridge
+        # checks identity so a late release cannot detach another job's sink.
+        on_frame = self._on_frame
+        streamer, borrowed = self._streamer(wake=wake, on_frame=on_frame)
+        try:
+            if borrowed:
+                self.release_own_session()
+            device = self._manager.device(self.serial_number) or {}
+            yield SdCard(streamer, device.get("host_key", "")), streamer, borrowed
+        finally:
+            if borrowed:
+                self._manager.end_loan(self.serial_number, on_frame)
 
-    def _streamer(self, *, wake: bool) -> tuple[Any, bool]:
+    def _streamer(
+        self, *, wake: bool, on_frame: Callable[[StreamFrame], None]
+    ) -> tuple[Any, bool]:
         """Return a logged-in streamer, live view's (borrowed) or the job's own."""
         manager = self._manager
         deadline = time.monotonic() + LIVE_LOGIN_WAIT
         while True:
             if manager.stop_event.is_set():
                 raise SessionUnavailable("stopping")
-            live = manager.live_streamer(self.serial_number, self._on_frame)
+            live = manager.live_streamer(self.serial_number, on_frame)
             if live is not None:
-                self.release_own_session()
                 return live, True
             with self._session_lock:
                 own = self._own
@@ -620,14 +631,24 @@ class CameraJob:
 
     def _play(self, recording: Recording, writer: ClipWriter) -> bool:
         """Play a recording into ``writer``; False when it has to wait."""
-        streamer, borrowed = self._streamer(wake=False)
-        if borrowed and (
-            recording.duration > MAX_BORROWED_RECORDING
-            or self._manager.live_spent(self.serial_number, streamer)
-        ):
-            return False
-        device = self._manager.device(self.serial_number) or {}
-        sd_card = SdCard(streamer, device.get("host_key", ""))
+        with self._sd_card(wake=False) as (sd_card, streamer, borrowed):
+            if borrowed and (
+                recording.duration > MAX_BORROWED_RECORDING
+                or self._manager.live_spent(self.serial_number, streamer)
+            ):
+                return False
+            self._play_clip(recording, writer, sd_card, streamer, borrowed)
+            return True
+
+    def _play_clip(
+        self,
+        recording: Recording,
+        writer: ClipWriter,
+        sd_card: SdCard,
+        streamer: Any,
+        borrowed: bool,
+    ) -> None:
+        """Play a clip and restore live view before releasing the callback."""
         own = None if borrowed else self._own
         # Stopped at the card's end, the camera ignores the next start: a
         # playback parked there moves on with a seek instead.
@@ -690,9 +711,6 @@ class CameraJob:
                         streamer.resume_live()
                     except ConnectionError:
                         pass  # the session ended meanwhile
-            if borrowed:
-                self._manager.end_loan(self.serial_number, self._on_frame)
-        return True
 
 
 class RecordingManager:

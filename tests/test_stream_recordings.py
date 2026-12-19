@@ -123,3 +123,28 @@ def test_ending_a_loan_stops_the_frames(sessions, monkeypatch):
     streamer.on_frame("dropped")
 
     sink.assert_called_once_with("kept")
+
+
+def test_real_job_detaches_its_bound_method_when_a_loan_ends(sessions, monkeypatch):
+    from custom_components.cloudedge.recordings import CameraJob
+
+    library_with_recordings(sessions, monkeypatch, [])
+    sessions.start()
+    assert sessions.entered[0].wait(5)
+    (streamer,) = sessions.created
+    streamer.on_login()
+    bridge = sessions.bridge
+    manager = Mock()
+    manager.stop_event.is_set.return_value = False
+    manager.live_streamer.side_effect = lambda sn, cb: bridge.recording_streamer(cb)
+    manager.end_loan.side_effect = lambda sn, cb: bridge.end_loan(cb)
+    job = CameraJob(manager, "sn")
+    job._sink = sink = Mock()
+
+    with job._sd_card(wake=False) as (_, current, borrowed):
+        assert borrowed and current is streamer
+        streamer.on_frame("during")
+
+    streamer.on_frame("after")
+    sink.assert_called_once_with("during")
+    assert bridge.lends(streamer)
