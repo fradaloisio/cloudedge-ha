@@ -85,11 +85,14 @@ The camera brand and country do not determine the app.
 The selected app is saved per account and reused for reauthentication.
 Existing manual profiles remain usable. Login errors 1017 and 1018 alone
 cannot identify the app, so the integration never tries another app automatically.
-Home Assistant installs [pycloudedge 0.3.0](https://pypi.org/project/pycloudedge/0.3.0/)
+Home Assistant installs [pycloudedge 0.4.0](https://pypi.org/project/pycloudedge/0.4.0/)
 automatically. Restart Home Assistant after updating the integration.
 
 To change the options later, open the CloudEdge integration there and select
-**Configure**. Saving a change reloads the integration.
+**Configure**, then **Polling and live view**, **Save SD card recordings** (see
+[Saving SD card recordings](#saving-sd-card-recordings)) or **Video password of
+a camera** (see [Video password](#video-password)). Saving a change reloads the
+integration.
 
 | Option | Default | Effect |
 | --- | --- | --- |
@@ -107,6 +110,7 @@ To change the options later, open the CloudEdge integration there and select
 | `cloudedge.refresh_device` | Reads one device again from the cloud, or every device when none is given. |
 | `cloudedge.refresh_parameters` | Reads only a device's parameters again. |
 | `cloudedge.get_coordinator_info` | Logs each account's refresh interval, last update and active live streams at INFO level. |
+| `cloudedge.sync_recordings` | Downloads the SD card recordings of the last `days` days (1 to 7, default 1, never past the retention) that are missing in the recordings folder. Wakes battery cameras. Needs **Save SD card recordings**. |
 | `cloudedge.clear_cache` | Deletes the saved CloudEdge session file. The current session goes on; the next login (after a restart, a reload or a rejected session) starts a new one, which logs the account out of the phone app. |
 
 Devices are chosen by `device_name` or `device_id`; Developer Tools →
@@ -263,6 +267,87 @@ type (`exclude: event_types`) in the `recorder` configuration and run
 `recorder.purge` with `apply_filter: true`. Treat logs you have already shared
 as compromised (earlier versions also logged the service output at INFO level),
 and pair the camera again if you published them.
+
+## Saving SD card recordings
+
+Experimental, off by default. Support may vary by camera firmware.
+
+When a camera reports motion or a person, Home Assistant opens the camera's
+P2P session right away, while the camera is awake and recording. Every few
+seconds it asks the camera for its recordings of the day. The camera lists a
+recording once it has finished it. As soon as one that starts with the event
+is listed, Home Assistant plays it back in the same session, saves it as MP4
+with a JPG thumbnail and fires `cloudedge_recording_saved`. Pushes for the
+same recording (motion and person) are one event. The camera's clock may be
+off by a few seconds, so a recording that started up to 20 seconds before a
+push counts as its recording: if the camera recorded without a push of its
+own just before, that recording is saved instead of the push's own one,
+which the backfill or `cloudedge.sync_recordings` then fetches. If no recording is listed
+within a minute of the last push, it gives up. Further pushes during that
+time are handled in the same session, for at most 5 minutes; then the camera
+rests for a minute and pushes are ignored, so that wind or a busy street does
+not keep a battery camera awake. A camera that fails three times in a row
+(for example a missing video password) is left alone for a minute, doubling
+up to 30 minutes, before the next push tries again.
+
+The MP4 keeps the camera's own frame timestamps, so it plays at the speed it
+was recorded. The video is copied as the camera sent it (H.264 or HEVC), the
+audio converted to AAC. A playback that lost frames or broke off is not
+saved. It is tried again while the event is still being followed; after
+that, the backfill or `cloudedge.sync_recordings` fetches it.
+
+The camera's clock runs in local time; its time zone is taken to be Home
+Assistant's.
+
+Live view has priority, and Home Assistant does not open a second session to
+a camera. During a live view the download uses the live session, and the
+picture pauses while a clip is played back (about as long as the clip, plus
+a few seconds).
+Only the event's own recordings of up to 45 seconds are fetched that way. A
+longer one is fetched if the live view ends while the event is still being
+followed (a minute after the last push); otherwise only the backfill or
+`cloudedge.sync_recordings` fetches it. A live view that starts during a
+download ends the download's own session first, waiting up to 5 seconds for
+it to close, and the download continues in the live one.
+
+Files: `<folder>/<camera>_<serial end>/<YYYY-MM-DD>/<YYYY-MM-DD_HH-MM-SS>.mp4`
+and `.jpg`, in the camera's local time, for example
+`/media/cloudedge/garden_a1b2c3/2026-12-18/2026-12-18_07-20-05.mp4`. Below
+`/media` they show up in the media browser. Renaming a camera changes its
+folder: the backfill then fetches its kept recordings again.
+
+| Option | Default | Effect |
+| --- | --- | --- |
+| Save SD card recordings | Off | Turns the feature on. |
+| Folder | `/media/cloudedge` | Must be a folder Home Assistant may write to. |
+| Keep recordings | 7 days | `0` keeps them without an age limit. |
+| Maximum folder size | 0 GB | The oldest recordings are deleted first, and none older is fetched while the folder is full. `0` removes the limit. |
+| Minimum free disk space | 1024 MB | Below this, no recording is saved and a repair issue appears. |
+| Save audio | On | |
+| Also fetch older recordings | Off | Off: only the recordings of events Home Assistant received. If Home Assistant was offline, those recordings stay on the SD card. On: the other recordings of the event's day too, and on a schedule the missing ones of the kept days (at most 7). Recordings older than the retention are not fetched, and none while live view runs. Wakes battery cameras. |
+| Fetch older recordings every | 24 hours | `0` turns the schedule off. |
+
+Clean-up runs after every saved clip and once a day. The
+`cloudedge_recording_saved` event carries `serial_number`, `device_name`,
+`path`, `media_content_id` (`null` outside the media folders),
+`thumbnail_path` (`null` without a thumbnail), `start`, `end` and `duration`
+(seconds).
+
+> **Security warning:** listing the recordings sends the camera's full device
+> key and, if set, its video password in an HTTP Basic header. The P2P tunnel
+> carries this header without encryption: anyone who can read the UDP
+> payload, including a TURN relay, can recover them. Only turn this on if you
+> trust the network path and any relay involved. See the
+> [pycloudedge README](https://github.com/fradaloisio/pycloudedge#sd-card-recordings-experimental).
+
+### Video password
+
+A video password set for a camera in the CloudEdge app protects its video
+stream. Without it, the camera ignores Home Assistant: no live view and no
+recordings. The cloud only reports that a password is set, not the password,
+so Home Assistant raises a repair issue for such a camera. Enter the password
+under **Configure → Video password of a camera**; an empty field removes it.
+The password is stored in the config entry, like the account password.
 
 ## Status, snapshots and startup
 

@@ -12,6 +12,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.redact import async_redact_data
 
 from .const import DOMAIN, SECRET_PARAMETER_CODES
+from .entity import is_camera_device
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -36,6 +37,7 @@ SERVICE_REFRESH_DEVICE = "refresh_device"
 SERVICE_REFRESH_PARAMETERS = "refresh_parameters"
 SERVICE_GET_COORDINATOR_INFO = "get_coordinator_info"
 SERVICE_CLEAR_CACHE = "clear_cache"
+SERVICE_SYNC_RECORDINGS = "sync_recordings"
 
 # Service schemas. device_name and device_id are both optional at the
 # schema level so either can be used as the target; the handlers enforce
@@ -74,6 +76,16 @@ REFRESH_PARAMETERS_SCHEMA = vol.Schema(
 GET_COORDINATOR_INFO_SCHEMA = vol.Schema({})
 
 CLEAR_CACHE_SCHEMA = vol.Schema({})  # No parameters needed
+
+SYNC_RECORDINGS_SCHEMA = vol.Schema(
+    {
+        vol.Optional("device_name"): cv.string,
+        vol.Optional("device_id"): cv.string,
+        vol.Optional("days", default=1): vol.All(
+            vol.Coerce(int), vol.Range(min=1, max=7)
+        ),
+    }
+)
 
 
 def _iter_coordinators(hass: HomeAssistant) -> list[Any]:
@@ -376,6 +388,30 @@ async def async_setup_services(hass: HomeAssistant) -> None:
             await hass.async_add_executor_job(coordinator.cleanup_cache)
         _LOGGER.info("CloudEdge session cache cleared for %d account(s)", len(coordinators))
 
+    async def async_sync_recordings(call: ServiceCall) -> None:
+        """Fetch the SD card recordings missing in the recordings folder."""
+        if call.data.get("device_name") or call.data.get("device_id"):
+            coordinator, device = await _resolve_target(hass, call)
+            if not is_camera_device(device):
+                raise HomeAssistantError(
+                    f"{device.get('name', 'This device')} is not a camera"
+                )
+            targets = [(coordinator, [device["serial_number"]])]
+        else:
+            targets = [(coord, None) for coord in _iter_coordinators(hass)]
+        enabled = [
+            (coordinator.recordings, serials)
+            for coordinator, serials in targets
+            if getattr(coordinator, "recordings", None) is not None
+            and coordinator.recordings.options.enabled
+        ]
+        if not enabled:
+            raise HomeAssistantError(
+                "Saving recordings is off: enable it in the CloudEdge options"
+            )
+        for manager, serials in enabled:
+            await hass.async_add_executor_job(manager.sync, serials, call.data["days"])
+
     # Register services
     hass.services.async_register(
         DOMAIN,
@@ -419,6 +455,13 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         schema=CLEAR_CACHE_SCHEMA,
     )
 
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_SYNC_RECORDINGS,
+        async_sync_recordings,
+        schema=SYNC_RECORDINGS_SCHEMA,
+    )
+
     _LOGGER.info("CloudEdge services registered")
 
 
@@ -430,4 +473,5 @@ async def async_unload_services(hass: HomeAssistant) -> None:
     hass.services.async_remove(DOMAIN, SERVICE_REFRESH_PARAMETERS)
     hass.services.async_remove(DOMAIN, SERVICE_GET_COORDINATOR_INFO)
     hass.services.async_remove(DOMAIN, SERVICE_CLEAR_CACHE)
+    hass.services.async_remove(DOMAIN, SERVICE_SYNC_RECORDINGS)
     _LOGGER.info("CloudEdge services unloaded")

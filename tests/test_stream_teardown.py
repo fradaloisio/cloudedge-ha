@@ -277,6 +277,8 @@ def test_stop_all_waits_for_closing_sessions_but_not_for_a_stuck_one(monkeypatch
             "serial_number": serial, "device_id": serial, "type_id": 1,
         },
         notify_stream_state_changed=lambda: None,
+        video_password=lambda serial: None,
+        release_recording_session=lambda serial: None,
     )
     manager = CloudEdgeStreamManager(coordinator)
     workers = []

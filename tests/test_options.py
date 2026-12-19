@@ -43,6 +43,9 @@ def open_options(entry):
     flow.hass = Mock()
     flow.hass.config_entries.async_get_known_entry.return_value = entry
     flow.handler = entry.entry_id
+    flow.hass.async_add_executor_job = AsyncMock(
+        side_effect=lambda function, *args: function(*args)
+    )
     return flow
 
 
@@ -75,16 +78,20 @@ def test_options_form_shows_the_current_values_and_stores_the_new_ones():
     async def run():
         entry = make_entry({**SETUP_DATA, "refresh_interval": 7})
 
-        form = await open_options(entry).async_step_init()
+        menu = await open_options(entry).async_step_init()
+        assert (menu["type"], menu["step_id"]) == ("menu", "init")
+        assert menu["menu_options"] == ["settings", "recordings", "video_password"]
 
-        assert (form["type"], form["step_id"]) == ("form", "init")
+        form = await open_options(entry).async_step_settings()
+
+        assert (form["type"], form["step_id"]) == ("form", "settings")
         shown = {
             str(field): field.description["suggested_value"]
             for field in form["data_schema"].schema
         }
         assert shown == entry_options(entry)
 
-        saved = await open_options(entry).async_step_init(dict(CHOSEN))
+        saved = await open_options(entry).async_step_settings(dict(CHOSEN))
 
         assert (saved["type"], saved["data"]) == ("create_entry", CHOSEN)
 
@@ -117,12 +124,12 @@ def test_saving_the_options_reloads_the_entry_only_when_they_change(
 
         flow.hass.config_entries.async_update_entry = update_entry
         manager = OptionsFlowManager(flow.hass)
-        form = await flow.async_step_init()
+        form = await flow.async_step_settings()
         shown = {
             str(field): field.description["suggested_value"]
             for field in form["data_schema"].schema
         }
-        result = await flow.async_step_init(dict(submitted or shown))
+        result = await flow.async_step_settings(dict(submitted or shown))
 
         await manager.async_finish_flow(flow, result)
 
@@ -144,7 +151,7 @@ def test_saving_the_options_reloads_the_entry_only_when_they_change(
 )
 def test_options_form_refuses_values_outside_their_range(invalid):
     async def run():
-        form = await open_options(make_entry()).async_step_init()
+        form = await open_options(make_entry()).async_step_settings()
         with pytest.raises(vol.Invalid):
             form["data_schema"]({**CHOSEN, **invalid})
         # 0 is the documented way to lift the live view limit.
@@ -171,6 +178,115 @@ def test_setup_applies_the_options(tmp_path):
         assert coordinator.update_interval == timedelta(minutes=15)
         # Audio is off for every camera of the entry, streaming or not.
         assert coordinator.get_stream_diagnostics("sn")["stream_audio_codec"] is None
+        await hass.async_stop(force=True)
+
+    asyncio.run(run())
+
+
+def test_recording_options_default_to_off_and_are_stored_with_the_others(tmp_path):
+    async def run():
+        entry = make_entry(options=CHOSEN)
+        flow = open_options(entry)
+        media = tmp_path / "media"
+        media.mkdir()
+        flow.hass.config.is_allowed_path = lambda path: path.startswith(str(media))
+
+        form = await flow.async_step_recordings()
+        shown = {
+            str(field): field.description["suggested_value"]
+            for field in form["data_schema"].schema
+        }
+        assert shown["recordings"] is False
+        assert shown["recordings_backfill"] is False
+
+        refused = await flow.async_step_recordings(
+            {**shown, "recordings": True, "recordings_path": "/config/clips"}
+        )
+        assert refused["errors"] == {"recordings_path": "recordings_path_not_allowed"}
+        refused = await flow.async_step_recordings(
+            {**shown, "recordings": True, "recordings_path": "clips"}
+        )
+        assert refused["errors"] == {"recordings_path": "recordings_path_not_absolute"}
+        (media / "file").write_text("")
+        refused = await flow.async_step_recordings(
+            {**shown, "recordings": True, "recordings_path": str(media / "file")}
+        )
+        assert refused["errors"] == {"recordings_path": "recordings_path_not_folder"}
+        (media / "locked").mkdir(mode=0o500)
+        refused = await flow.async_step_recordings(
+            {**shown, "recordings": True, "recordings_path": str(media / "locked" / "clips")}
+        )
+        assert refused["errors"] == {"recordings_path": "recordings_path_not_writable"}
+
+        saved = await flow.async_step_recordings(
+            {**shown, "recordings": True, "recordings_path": f" {media}/cloudedge/ "}
+        )
+        assert saved["data"] == {
+            **CHOSEN,
+            **shown,
+            "recordings": True,
+            "recordings_path": f"{media}/cloudedge",
+        }
+
+    asyncio.run(run())
+
+
+def test_a_video_password_is_stored_per_camera_and_removed_when_empty():
+    async def run():
+        entry = make_entry(options={**CHOSEN, "video_passwords": {"sn-b": "other"}})
+        flow = open_options(entry)
+        coordinator = Mock(data={
+            "sn-a": {"name": "Garden", "type_id": 1},
+            "sn-chime": {"name": "Chime", "type_id": 999},
+        })
+        flow.hass.data = {DOMAIN: {entry.entry_id: coordinator}}
+
+        form = await flow.async_step_video_password()
+        # Names only: which cameras have a password, never the password.
+        assert form["description_placeholders"] == {"stored": "-"}
+        camera_field = next(
+            field for field in form["data_schema"].schema if str(field) == "camera"
+        )
+        options = form["data_schema"].schema[camera_field].config["options"]
+        assert options == [{"value": "sn-a", "label": "Garden"}]
+
+        saved = await flow.async_step_video_password(
+            {"camera": "sn-a", "video_password": "secret"}
+        )
+        assert saved["data"]["video_passwords"] == {"sn-b": "other", "sn-a": "secret"}
+        assert saved["data"]["refresh_interval"] == CHOSEN["refresh_interval"]
+
+        removed = await open_options(entry).async_step_video_password({"camera": "sn-b"})
+        assert removed["data"]["video_passwords"] == {}
+
+    asyncio.run(run())
+
+
+def test_setup_with_recordings_on_starts_them(tmp_path):
+    async def run():
+        hass = HomeAssistant(str(tmp_path))
+        hass.data = {DOMAIN: {}}
+        hass.config_entries = Mock()
+        hass.config_entries.async_forward_entry_setups = AsyncMock()
+        entry = make_entry(options={
+            **CHOSEN,
+            "recordings": True,
+            "recordings_path": str(tmp_path / "clips"),
+            "recordings_max_size_gb": 1.0,
+        })
+        entry.async_on_unload = Mock()
+        with patch("homeassistant.helpers.frame.report_usage"), \
+             patch.object(CloudEdgeCoordinator, "async_validate_authentication", AsyncMock()), \
+             patch.object(CloudEdgeCoordinator, "async_safe_first_refresh", AsyncMock()), \
+             patch("custom_components.cloudedge.async_setup_services", AsyncMock()), \
+             patch("custom_components.cloudedge.recordings.ir"):
+            assert await async_setup_entry(hass, entry)
+            await hass.async_block_till_done()
+
+            coordinator = hass.data[DOMAIN][entry.entry_id]
+            assert coordinator.recordings.options.enabled
+            assert coordinator.recordings.options.max_bytes == 1024**3
+            await coordinator.async_stop_recordings()
         await hass.async_stop(force=True)
 
     asyncio.run(run())

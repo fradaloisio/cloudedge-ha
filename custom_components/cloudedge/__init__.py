@@ -35,8 +35,11 @@ from .const import (
     CONF_COUNTRY_CODE,
     CONF_PHONE_CODE,
     CONF_REFRESH_INTERVAL,
+    VIDEO_PASSWORD_SET_CODE,
 )
-from .options import entry_options, stream_options
+from .entity import is_camera_device
+from .options import entry_options, recording_options, stream_options, video_passwords
+from .recordings import RecordingManager
 from .services import async_setup_services, async_unload_services
 from .stream_bridge import CloudEdgeStreamManager, StreamOptions
 from .auth_recovery import refresh_invalid_session
@@ -88,6 +91,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await coordinator.async_safe_first_refresh()
 
         hass.data[DOMAIN][entry.entry_id] = coordinator
+        coordinator.recordings = RecordingManager(
+            hass, coordinator, recording_options(entry)
+        )
+        entry.async_on_unload(
+            coordinator.async_add_listener(coordinator.async_check_video_passwords)
+        )
+        coordinator.async_check_video_passwords()
 
         # Home Assistant does not unload config entries when it stops, and the
         # bridge and MQTT threads are daemons: without this, FFmpeg, the P2P
@@ -95,6 +105,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         # restart. Both teardowns block (FFmpeg teardown, bounded worker
         # joins, paho loop join), so keep them off the loop.
         async def _async_stop_transports(_event: Event) -> None:
+            await coordinator.async_stop_recordings()
             await hass.async_add_executor_job(coordinator._close_mqtt)
             await hass.async_add_executor_job(coordinator.stop_streams)
 
@@ -106,11 +117,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
         # Set up services
         await async_setup_services(hass)
+        coordinator.recordings.async_start()
     except BaseException:
         # Setup aborted, so async_unload_entry will never run for this
         # entry. Stop the transports started during validation, otherwise
         # the MQTT thread and stream bridges outlive the coordinator.
         hass.data[DOMAIN].pop(entry.entry_id, None)
+        with contextlib.suppress(Exception):
+            await coordinator.async_stop_recordings()
         with contextlib.suppress(Exception):
             await hass.async_add_executor_job(coordinator._close_mqtt)
         with contextlib.suppress(Exception):
@@ -129,6 +143,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if unload_ok := await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         coordinator = hass.data[DOMAIN].pop(entry.entry_id, None)
         if coordinator is not None:
+            await coordinator.async_stop_recordings()
             # Close, not just stop: a poll still running in the executor
             # must not restart MQTT on this dismissed coordinator.
             await hass.async_add_executor_job(coordinator._close_mqtt)
@@ -220,6 +235,8 @@ class CloudEdgeCoordinator(DataUpdateCoordinator):
         # overlap the next attempt and race on client/session state.
         self._fetch_lock = threading.Lock()
         self._stream_manager = CloudEdgeStreamManager(self, stream_options)
+        # Saves SD card recordings; set by async_setup_entry.
+        self.recordings: RecordingManager | None = None
         self._stream_source_listeners: dict[str, set[Callable[[], None]]] = {}
         
         _LOGGER.info(
@@ -491,6 +508,71 @@ class CloudEdgeCoordinator(DataUpdateCoordinator):
         self.hass.bus.async_fire(
             f"{DOMAIN}_event", {**event, "alarm_image_url": alarm_url}
         )
+        if is_motion and matched_sn is not None and self.recordings is not None:
+            self.recordings.async_on_push(matched_sn)
+
+    async def async_stop_recordings(self) -> None:
+        """End recording downloads and their P2P sessions."""
+        if self.recordings is not None:
+            await self.recordings.async_stop()
+
+    def video_password(self, serial_number: str) -> str | None:
+        """Return the camera's video password, if one was entered."""
+        return video_passwords(self.config_entry).get(serial_number) or None
+
+    def release_recording_session(self, serial_number: str) -> None:
+        """Live view is about to start: end a recording's own session."""
+        if self.recordings is not None:
+            self.recordings.release_session(serial_number)
+
+    def recording_live_streamer(self, serial_number: str, on_frame: Callable) -> Any:
+        """Lend a logged-in live session to a recording download, or None."""
+        return self._stream_manager.recording_streamer(serial_number, on_frame)
+
+    def recording_lends(self, serial_number: str, streamer: Any) -> bool:
+        """Whether live view still lends ``streamer`` to recordings."""
+        return self._stream_manager.recording_lends(serial_number, streamer)
+
+    def recording_end_loan(self, serial_number: str, on_frame: Callable) -> None:
+        """Stop sending live view's frames to a recording download."""
+        self._stream_manager.recording_end_loan(serial_number, on_frame)
+
+    @callback
+    def async_check_video_passwords(self) -> None:
+        """Raise a repair issue for a camera whose video password is missing.
+
+        Without it the camera ignores the P2P login: no live view and no
+        recordings. The cloud only says that a password is set (IoT 216).
+        """
+        passwords = video_passwords(self.config_entry)
+        prefix = "video_password_missing_"
+        for (domain, issue_id), issue in list(ir.async_get(self.hass).issues.items()):
+            if (
+                domain == DOMAIN
+                and issue_id.startswith(prefix)
+                and (issue.data or {}).get("entry_id") == self.config_entry.entry_id
+                and issue_id[len(prefix):] not in (self.data or {})
+            ):
+                ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+        for serial, device in (self.data or {}).items():
+            if not is_camera_device(device):
+                continue
+            configuration = device.get("configuration") or {}
+            flag = (configuration.get(VIDEO_PASSWORD_SET_CODE) or {}).get("value")
+            issue_id = f"{prefix}{serial}"
+            if str(flag) == "1" and serial not in passwords:
+                ir.async_create_issue(
+                    self.hass,
+                    DOMAIN,
+                    issue_id,
+                    is_fixable=False,
+                    severity=ir.IssueSeverity.WARNING,
+                    translation_key="video_password_missing",
+                    translation_placeholders={"camera": device.get("name") or serial},
+                    data={"entry_id": self.config_entry.entry_id},
+                )
+            else:
+                ir.async_delete_issue(self.hass, DOMAIN, issue_id)
 
     async def async_wait_for_alarm_image(self, serial: str) -> None:
         """Give a pending download a head start without cancelling it on timeout."""

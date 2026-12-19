@@ -368,6 +368,11 @@ class CloudEdgeStreamBridge:
         self._worker_thread: threading.Thread | None = None
         self._idle_watch_thread: threading.Thread | None = None
         self._p2p_streamer = None
+        # The streamer whose login succeeded: only it may be lent to
+        # recordings, never a stopped one or the next one before its login.
+        self._p2p_logged_in_streamer = None
+        # Receives the playback frames of a recording download.
+        self._frame_sink = None
 
         self._stream_profile = STREAM_PROFILE_AUTO
         self._active_video_id: int | None = None
@@ -664,6 +669,10 @@ class CloudEdgeStreamBridge:
 
         self._last_stop_reason = reason
         self._running = False
+        # The worker of this session may outlive it: lend nothing until the
+        # next session logs in.
+        self._p2p_logged_in_streamer = None
+        self._frame_sink = None
         self._session_generation += 1
         self._attempt_generation += 1
         with self._metrics_lock:
@@ -1879,6 +1888,7 @@ class CloudEdgeStreamBridge:
                     if not _attempt_active(_token):
                         return
                     attempt_logged_in = True
+                    self._p2p_logged_in_streamer = attempt_streamer[0]
                     self._last_online_confirmation = time.monotonic()
                     self._coordinator.set_runtime_connection_status(self._serial_number, "online")
                     # Authentication alone does not prove the media path works.
@@ -1923,6 +1933,13 @@ class CloudEdgeStreamBridge:
                 on_login = guarded(on_login, token, attempt_streamer)
                 on_disconnect = guarded(on_disconnect, token, attempt_streamer)
 
+                def on_frame(frame, _token: int = token) -> None:
+                    # Playback frames of a recording download; live frames
+                    # take on_video. No lock: this runs for every frame.
+                    sink = self._frame_sink
+                    if sink is not None and _attempt_active(_token):
+                        sink(frame)
+
                 streamer = None
                 try:
                     create_kwargs = dict(
@@ -1937,6 +1954,17 @@ class CloudEdgeStreamBridge:
                     )
                     if supports_external_switch:
                         create_kwargs["manage_stream_switch"] = False
+                    if "on_frame" in create_parameters:
+                        create_kwargs["on_frame"] = on_frame
+                    video_password = self._coordinator.video_password(
+                        self._serial_number
+                    )
+                    if video_password and "video_password" in create_parameters:
+                        create_kwargs["video_password"] = video_password
+                    # Never two sessions to one camera: a recording download
+                    # running on its own session ends it for live view, then
+                    # continues on this one.
+                    self._coordinator.release_recording_session(self._serial_number)
                     if (
                         battery_camera
                         and not self._options.battery_keepalive
@@ -1975,6 +2003,8 @@ class CloudEdgeStreamBridge:
                                 self._attempt_generation += 1
                             if self._p2p_streamer is streamer:
                                 self._p2p_streamer = None
+                                self._p2p_logged_in_streamer = None
+                                self._frame_sink = None
 
                 if gen != self._session_generation:
                     return
@@ -2066,6 +2096,34 @@ class CloudEdgeStreamBridge:
             with self._lock:
                 if gen == self._session_generation:
                     self._stop_locked(stop_reason)
+
+    def recording_streamer(self, on_frame):
+        """Lend the logged-in live session to a recording download.
+
+        ``on_frame`` then receives its frames until ``end_loan`` or the end
+        of the session. Returns None without a logged-in session.
+        """
+        with self._lock:
+            streamer = self._p2p_streamer
+            if not self.lends(streamer):
+                return None
+            self._frame_sink = on_frame
+            return streamer
+
+    def lends(self, streamer) -> bool:
+        """Whether ``streamer`` is the running, logged-in live session."""
+        return (
+            self._running
+            and streamer is not None
+            and streamer is self._p2p_streamer
+            and streamer is self._p2p_logged_in_streamer
+        )
+
+    def end_loan(self, on_frame) -> None:
+        """Stop sending frames to a recording download."""
+        with self._lock:
+            if self._frame_sink is on_frame:
+                self._frame_sink = None
 
     def _wake_camera_if_needed(self, device: dict) -> bool:
         client = self._coordinator.client
@@ -2236,6 +2294,25 @@ class CloudEdgeStreamManager:
         with self._lock:
             bridge = self._bridges.get(serial_number)
         return bool(bridge and bridge.is_streaming)
+
+    def recording_streamer(self, serial_number: str, on_frame):
+        """Return the camera's logged-in live session for recordings, if any."""
+        with self._lock:
+            bridge = self._bridges.get(serial_number)
+        return bridge.recording_streamer(on_frame) if bridge else None
+
+    def recording_lends(self, serial_number: str, streamer) -> bool:
+        """Whether the camera's live view still lends ``streamer``."""
+        with self._lock:
+            bridge = self._bridges.get(serial_number)
+        return bool(bridge and bridge.lends(streamer))
+
+    def recording_end_loan(self, serial_number: str, on_frame) -> None:
+        """Stop sending a camera's frames to a recording download."""
+        with self._lock:
+            bridge = self._bridges.get(serial_number)
+        if bridge is not None:
+            bridge.end_loan(on_frame)
 
     def get_profile(self, serial_number: str) -> str:
         """Return the requested profile, creating the bridge if needed."""

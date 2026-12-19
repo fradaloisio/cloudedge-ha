@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- Save SD card recordings (experimental, off by default; support may vary
+  by firmware). A motion or person push opens the camera's session. Once
+  the camera lists the recording, it is saved as MP4, timed by the camera's
+  own frame timestamps, with a JPG thumbnail, and `cloudedge_recording_saved`
+  is fired. Live view keeps priority and shares its session. Retention in
+  days, a maximum folder size and a free space threshold with a repair
+  issue. Fetching older recordings and the `cloudedge.sync_recordings`
+  action are optional.
+- Video password per camera, for live view and recordings. A camera with a
+  password set in the app but none entered raises a repair issue.
+- The options are now a menu: polling and live view, recordings, video password.
+- Update to [pycloudedge 0.4.0](https://github.com/fradaloisio/pycloudedge/releases/tag/v0.4.0).
+
 ## 1.7.0
 
 - Add a Last alarm image entity and a `cloudedge_alarm_image_ready` event
