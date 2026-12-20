@@ -1,13 +1,13 @@
-# CloudEdge 1.8.0 release preparation
+# CloudEdge 1.8.1 release preparation
 
-This candidate pairs CloudEdge Home Assistant **1.8.0** with pycloudedge
+This candidate pairs CloudEdge Home Assistant **1.8.1** with pycloudedge
 **0.4.0**. Preparation does not create tags, upload packages or publish GitHub
 releases. The release notes are the corresponding sections of each repository's
 `CHANGELOG.md`.
 
 ## Candidate
 
-- Integration branch: `release/1.8.0`.
+- Integration branch: `release/1.8.1`.
 - Library branch: `release/0.4.0` in the adjacent `pycloudedge` checkout.
 - Minimum Home Assistant: **2026.9.4**, running Python **3.14**.
 - Minimum library Python: **3.10**.
@@ -36,10 +36,10 @@ version required by the integration, without downloading the package.
    the clean tag build, artifact checks and publication of **0.4.0** to PyPI.
 3. Confirm a fresh environment can install `pycloudedge==0.4.0` from PyPI.
 4. Merge the integration candidate and require its CI checks to pass with the
-   published library. Verify the manifest version is **1.8.0** and the library
+   published library. Verify the manifest version is **1.8.1** and the library
    pin is **0.4.0**.
-5. Only then create/push `v1.8.0` and publish the GitHub release, using the
-   `1.8.0` changelog section as its notes. A component ZIP, if attached, contains
+5. Only then create/push `v1.8.1` and publish the GitHub release, using the
+   `1.8.1` changelog section as its notes. A component ZIP, if attached, contains
    the contents of `custom_components/cloudedge/` at the ZIP root for manual
    installation into that directory; the repository tag remains usable by HACS.
 

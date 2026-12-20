@@ -409,7 +409,7 @@ When testing changes in both repositories, install the corresponding local
 library before publishing the integration that requires it. Both `manifest.json`
 and `requirements-dev.txt` must pin the same library version.
 
-See [Release preparation](RELEASE.md) for the 1.8.0 / 0.4.0 release,
+See [Release preparation](RELEASE.md) for the 1.8.1 / 0.4.0 release,
 local artifact validation and publication order.
 
 ### Test with Docker

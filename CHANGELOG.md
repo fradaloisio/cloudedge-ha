@@ -1,9 +1,11 @@
 # Changelog
 
-## Unreleased
+## 1.8.1
 
-- German translation. A test checks that every translation has the keys
-  and placeholders of the English one.
+- Add German translations for setup, options, errors and repair notices. Thanks to @jojeji for [#36](https://github.com/fradaloisio/cloudedge-ha/pull/36).
+- Automatically check that all translations match the English keys and placeholders.
+
+Requires Home Assistant 2026.9.4 or newer. Restart Home Assistant after updating.
 
 ## 1.8.0
 
