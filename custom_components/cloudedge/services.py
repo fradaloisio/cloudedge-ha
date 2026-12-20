@@ -48,6 +48,7 @@ SET_PARAMETER_SCHEMA = vol.Schema(
         vol.Optional("device_id"): cv.string,
         vol.Required("parameter_name"): cv.string,
         vol.Required("value"): vol.Any(int, float, str, bool, dict),
+        vol.Optional("direct", default=False): cv.boolean,
     }
 )
 
@@ -255,7 +256,8 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         # share the same name. Pass the resolved identity: the fallback
         # device may not be in coordinator data yet.
         await coordinator.async_set_device_parameter(
-            serial_number, parameter_code, value, device=device
+            serial_number, parameter_code, value, device=device,
+            direct=bool(call.data.get("direct", False)),
         )
         await coordinator.async_request_refresh()
 

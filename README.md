@@ -105,7 +105,7 @@ integration.
 
 | Action | What it does |
 | --- | --- |
-| `cloudedge.set_parameter` | Sets an IoT parameter of a device, named like `MOTION_DET_ENABLE`. |
+| `cloudedge.set_parameter` | Sets an IoT parameter of a device, named like `MOTION_DET_ENABLE`. Set `direct: true` for 800-series action codes such as `PET_FEED` so the action reaches the device instead of only being stored server-side. |
 | `cloudedge.get_device_info` | Fires a `cloudedge_device_info` event with the device's details, secrets redacted; `include_config` adds its parameters. |
 | `cloudedge.refresh_device` | Reads one device again from the cloud, or every device when none is given. |
 | `cloudedge.refresh_parameters` | Reads only a device's parameters again. |

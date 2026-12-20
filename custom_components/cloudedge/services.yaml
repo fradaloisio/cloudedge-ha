@@ -32,6 +32,16 @@ set_parameter:
       required: true
       selector:
         object:
+    direct:
+      name: Direct device action
+      description: >-
+        Send an 800-series action code (e.g. PET_FEED) directly to the
+        device instead of storing it server-side. Leave off for ordinary
+        configuration parameters.
+      required: false
+      default: false
+      selector:
+        boolean:
 
 get_device_info:
   name: Get Device Info

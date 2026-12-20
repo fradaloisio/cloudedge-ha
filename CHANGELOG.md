@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Add an opt-in `direct` field to `cloudedge.set_parameter` for 800-series
+  action codes such as `PET_FEED` (845). Direct writes omit `target=server`
+  so the action reaches the device instead of only being stored server-side.
+  Requires a pycloudedge release with direct device actions; ordinary writes
+  are unchanged.
+
 ## 1.8.1
 
 - Add German translations for setup, options, errors and repair notices. Thanks to @jojeji for [#36](https://github.com/fradaloisio/cloudedge-ha/pull/36).
