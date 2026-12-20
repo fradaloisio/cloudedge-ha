@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- German translation. A test checks that every translation has the keys
+  and placeholders of the English one.
+
 ## 1.8.0
 
 A special thank you to @jojeji for his contributions to both pycloudedge and cloudedge-ha, making SD card recording downloads and video password support possible.
