@@ -59,6 +59,7 @@ def test_set_parameter_targets_device_id_with_duplicate_names(tmp_path):
         coordinator.async_set_device_parameter.assert_awaited_once_with(
             "sn-b", "167", "1",
             device={"name": "Camera", "device_id": "id-b", "serial_number": "sn-b"},
+            direct=False,
         )
         coordinator.async_request_refresh.assert_awaited_once()
         # Local resolution: no cloud lookup was needed.
@@ -87,8 +88,36 @@ def test_set_parameter_resolves_local_name_without_cloud_lookup(tmp_path):
         coordinator.async_set_device_parameter.assert_awaited_once_with(
             "sn-a", "150", 0,
             device={"name": "Front Door", "device_id": "id-a", "serial_number": "sn-a"},
+            direct=False,
         )
         coordinator.client.find_device_by_name.assert_not_called()
+
+    asyncio.run(run())
+
+
+def test_set_parameter_direct_action_reaches_client(tmp_path):
+    async def run():
+        coordinator = make_coordinator(tmp_path)
+        coordinator.data = {
+            "sn-a": {"name": "Pet Camera", "device_id": "id-a", "serial_number": "sn-a"},
+        }
+        coordinator.client.set_device_config.return_value = True
+        coordinator.async_request_refresh = AsyncMock()
+        hass = make_hass(coordinator)
+        handlers = await registered_handlers(hass)
+
+        # PET_FEED is an 800-series action: direct=True must reach the
+        # client so the write omits target=server and hits the device.
+        await handlers["set_parameter"](Mock(data={
+            "device_name": "Pet Camera",
+            "parameter_name": "PET_FEED",
+            "value": 1,
+            "direct": True,
+        }))
+
+        coordinator.client.set_device_config.assert_called_once_with(
+            "sn-a", {"845": 1}, device_id="id-a", direct=True
+        )
 
     asyncio.run(run())
 

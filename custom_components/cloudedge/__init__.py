@@ -1233,8 +1233,15 @@ class CloudEdgeCoordinator(DataUpdateCoordinator):
         value: int | float | str | bool | dict[str, Any],
         *,
         device: dict[str, Any] | None = None,
+        direct: bool = False,
     ) -> None:
-        """Control the entity's exact device, including accounts with duplicate names."""
+        """Control the entity's exact device, including accounts with duplicate names.
+
+        ``direct`` forwards an 800-series action code to the device itself
+        (omitting ``target=server``) instead of only storing it server-side;
+        pet-feeder actions such as ``PET_FEED`` (845) need this form. It is
+        opt-in so existing writes, including PTZ, keep their current path.
+        """
         if self.client is None:
             raise HomeAssistantError(f"Device {serial_number} is not available")
         if device is None:
@@ -1249,11 +1256,17 @@ class CloudEdgeCoordinator(DataUpdateCoordinator):
         if device is None:
             raise HomeAssistantError(f"Device {serial_number} is not available")
         try:
+            # Only pass direct=True through: older pycloudedge releases
+            # pinned in the manifest do not accept the keyword, and every
+            # existing (non-direct) write must keep working against them.
+            write_kwargs: dict[str, Any] = {"device_id": device.get("device_id")}
+            if direct:
+                write_kwargs["direct"] = True
             success = await self.hass.async_add_executor_job(partial(
                 self.client.set_device_config,
                 serial_number,
                 {parameter_code: value},
-                device_id=device.get("device_id"),
+                **write_kwargs,
             ))
         except Exception as err:
             raise HomeAssistantError(f"Failed to set parameter {parameter_code}: {err}") from err
