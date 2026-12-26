@@ -1,12 +1,14 @@
 # Changelog
 
-## Unreleased
+## 1.9.0
 
-- Add an opt-in `direct` field to `cloudedge.set_parameter` for 800-series
-  action codes such as `PET_FEED` (845). Direct writes omit `target=server`
-  so the action reaches the device instead of only being stored server-side.
-  Requires a pycloudedge release with direct device actions; ordinary writes
-  are unchanged.
+Thanks to @bedmndsn for contributing direct device actions to both [pycloudedge #24](https://github.com/fradaloisio/pycloudedge/pull/24) and [cloudedge-ha #37](https://github.com/fradaloisio/cloudedge-ha/pull/37).
+
+- Set `direct: true` in `cloudedge.set_parameter` to send a supported 800-series action through the cloud. Direct actions are off by default. Existing settings and PTZ controls keep their current behavior.
+- Trigger a compatible treat dispenser with `PET_FEED` and the integer `1`. Experimental `PET_FEED_2` accepts a positive integer portion count and is unverified on hardware.
+- Direct actions require one exact loaded device. Use its CloudEdge `device_id` when names repeat. Check the device before repeating a command if delivery is uncertain.
+
+Requires Home Assistant 2026.9.4 or newer. Home Assistant installs pycloudedge 0.5.0 automatically. Restart Home Assistant after updating.
 
 ## 1.8.1
 

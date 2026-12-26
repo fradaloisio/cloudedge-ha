@@ -35,9 +35,10 @@ set_parameter:
     direct:
       name: Direct device action
       description: >-
-        Send an 800-series action code (e.g. PET_FEED) directly to the
-        device instead of storing it server-side. Leave off for ordinary
-        configuration parameters.
+        Send a known 800-series action through the cloud to one device.
+        Use an exact, unique name or CloudEdge device_id. PET_FEED takes
+        the integer 1. Experimental PET_FEED_2 takes a positive integer.
+        Leave off for ordinary settings.
       required: false
       default: false
       selector:

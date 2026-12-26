@@ -1256,9 +1256,7 @@ class CloudEdgeCoordinator(DataUpdateCoordinator):
         if device is None:
             raise HomeAssistantError(f"Device {serial_number} is not available")
         try:
-            # Only pass direct=True through: older pycloudedge releases
-            # pinned in the manifest do not accept the keyword, and every
-            # existing (non-direct) write must keep working against them.
+            # Preserve the existing call for ordinary writes, including PTZ.
             write_kwargs: dict[str, Any] = {"device_id": device.get("device_id")}
             if direct:
                 write_kwargs["direct"] = True
