@@ -11,7 +11,14 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.redact import async_redact_data
 
-from .const import DOMAIN, SECRET_PARAMETER_CODES
+from .const import (
+    DOMAIN,
+    PTZ_DEFAULT_DURATION,
+    PTZ_DIRECTIONS,
+    PTZ_MAX_DURATION,
+    PTZ_MIN_DURATION,
+    SECRET_PARAMETER_CODES,
+)
 from .entity import is_camera_device
 
 _LOGGER = logging.getLogger(__name__)
@@ -38,6 +45,7 @@ SERVICE_REFRESH_PARAMETERS = "refresh_parameters"
 SERVICE_GET_COORDINATOR_INFO = "get_coordinator_info"
 SERVICE_CLEAR_CACHE = "clear_cache"
 SERVICE_SYNC_RECORDINGS = "sync_recordings"
+SERVICE_PTZ = "ptz"
 
 # Service schemas. device_name and device_id are both optional at the
 # schema level so either can be used as the target; the handlers enforce
@@ -84,6 +92,17 @@ SYNC_RECORDINGS_SCHEMA = vol.Schema(
         vol.Optional("device_id"): cv.string,
         vol.Optional("days", default=1): vol.All(
             vol.Coerce(int), vol.Range(min=1, max=7)
+        ),
+    }
+)
+
+PTZ_SCHEMA = vol.Schema(
+    {
+        vol.Optional("device_name"): cv.string,
+        vol.Optional("device_id"): cv.string,
+        vol.Required("direction"): vol.In(PTZ_DIRECTIONS),
+        vol.Optional("duration", default=PTZ_DEFAULT_DURATION): vol.All(
+            vol.Coerce(float), vol.Range(min=PTZ_MIN_DURATION, max=PTZ_MAX_DURATION)
         ),
     }
 )
@@ -452,6 +471,18 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         for manager, serials in enabled:
             await hass.async_add_executor_job(manager.sync, serials, call.data["days"])
 
+    async def async_ptz(call: ServiceCall) -> None:
+        """Move a pan/tilt camera."""
+        # A physical action: never guess between cameras with the same name.
+        coordinator, device = _direct_action_target(hass, call)
+        if not is_camera_device(device):
+            raise HomeAssistantError(
+                f"{device.get('name', 'This device')} is not a camera"
+            )
+        await coordinator.async_move_ptz(
+            device["serial_number"], call.data["direction"], call.data["duration"]
+        )
+
     # Register services
     hass.services.async_register(
         DOMAIN,
@@ -502,6 +533,13 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         schema=SYNC_RECORDINGS_SCHEMA,
     )
 
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_PTZ,
+        async_ptz,
+        schema=PTZ_SCHEMA,
+    )
+
     _LOGGER.info("CloudEdge services registered")
 
 
@@ -514,4 +552,5 @@ async def async_unload_services(hass: HomeAssistant) -> None:
     hass.services.async_remove(DOMAIN, SERVICE_GET_COORDINATOR_INFO)
     hass.services.async_remove(DOMAIN, SERVICE_CLEAR_CACHE)
     hass.services.async_remove(DOMAIN, SERVICE_SYNC_RECORDINGS)
+    hass.services.async_remove(DOMAIN, SERVICE_PTZ)
     _LOGGER.info("CloudEdge services unloaded")

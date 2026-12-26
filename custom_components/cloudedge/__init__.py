@@ -35,9 +35,12 @@ from .const import (
     CONF_COUNTRY_CODE,
     CONF_PHONE_CODE,
     CONF_REFRESH_INTERVAL,
+    PTZ_CODES,
+    PTZ_DIRECTIONS,
+    PTZ_STOP_VALUE,
     VIDEO_PASSWORD_SET_CODE,
 )
-from .entity import is_camera_device
+from .entity import is_camera_device, ptz_codes
 from .options import entry_options, recording_options, stream_options, video_passwords
 from .recordings import RecordingManager
 from .services import async_setup_services, async_unload_services
@@ -238,6 +241,7 @@ class CloudEdgeCoordinator(DataUpdateCoordinator):
         # Saves SD card recordings; set by async_setup_entry.
         self.recordings: RecordingManager | None = None
         self._stream_source_listeners: dict[str, set[Callable[[], None]]] = {}
+        self._ptz_locks: dict[str, asyncio.Lock] = {}
         
         _LOGGER.info(
             "Initializing CloudEdge coordinator with %d minute refresh interval",
@@ -1273,6 +1277,84 @@ class CloudEdgeCoordinator(DataUpdateCoordinator):
         await self.async_refresh_device_config(
             device.get("name", serial_number), serial_number=serial_number
         )
+
+    async def async_move_ptz(
+        self, serial_number: str, direction: str, duration: float
+    ) -> None:
+        """Turn a camera for ``duration`` seconds, then stop it."""
+        device = (self.data or {}).get(serial_number)
+        if self.client is None or device is None:
+            raise HomeAssistantError(f"Device {serial_number} is not available")
+        # Queue repeated presses: overlapping moves would stop each other.
+        lock = self._ptz_locks.setdefault(serial_number, asyncio.Lock())
+        await lock.acquire()
+        move = self.hass.async_add_executor_job(
+            self._move_ptz,
+            serial_number,
+            device.get("device_id"),
+            ptz_codes(device) or PTZ_CODES,
+            PTZ_DIRECTIONS[direction],
+            duration,
+        )
+        # The job outlives a cancelled caller, such as a restarted script:
+        # only its end lets the next move start.
+        move.add_done_callback(lambda _: lock.release())
+        try:
+            await asyncio.shield(move)
+        except Exception as err:
+            raise HomeAssistantError(f"Failed to move the camera: {err}") from err
+
+    def _move_ptz(
+        self,
+        serial_number: str,
+        device_id: Any,
+        codes: tuple[str, str],
+        speeds: str,
+        duration: float,
+    ) -> None:
+        """Start, wait and stop in one executor job, which cannot be cancelled.
+
+        async_set_device_parameter is not used here: it reads the whole
+        configuration back after each write, which would delay the stop.
+        """
+        start_code, stop_code = codes
+        try:
+            # Wakes a dormant battery camera first. Direct, as in the app: a
+            # camera that just woke can ignore the default form.
+            if not self.client.set_device_config(
+                serial_number, {start_code: speeds}, device_id=device_id, direct=True
+            ):
+                raise HomeAssistantError("the start command was not accepted")
+            time.sleep(duration)
+        except Exception:
+            # The start may have arrived even when its reply did not.
+            with contextlib.suppress(Exception):
+                self._stop_ptz(serial_number, device_id, stop_code)
+            raise
+        self._stop_ptz(serial_number, device_id, stop_code)
+
+    def _stop_ptz(self, serial_number: str, device_id: Any, stop_code: str) -> None:
+        """Stop the motor, without a status check that would delay it.
+
+        The library sends a direct command only once, and a lost stop leaves
+        the camera turning: try again before giving up.
+        """
+        for attempt in range(3):
+            if attempt:
+                time.sleep(0.5)
+            try:
+                if self.client.set_device_config(
+                    serial_number,
+                    {stop_code: PTZ_STOP_VALUE},
+                    auto_wake=False,
+                    device_id=device_id,
+                    direct=True,
+                ):
+                    return
+                error: Exception = HomeAssistantError("the stop command was not accepted")
+            except Exception as err:
+                error = err
+        raise error
 
     async def async_get_stream_source(self, serial_number: str) -> str | None:
         """Return a local stream source URL for the requested device."""

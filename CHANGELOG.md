@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Move pan/tilt cameras with the new `cloudedge.ptz` action or with four **PTZ** buttons, disabled by default, on each camera that reports a motor.
+
 ## 1.9.0
 
 Thanks to @bedmndsn for contributing direct device actions to both [pycloudedge #24](https://github.com/fradaloisio/pycloudedge/pull/24) and [cloudedge-ha #37](https://github.com/fradaloisio/cloudedge-ha/pull/37).

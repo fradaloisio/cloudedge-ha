@@ -289,3 +289,21 @@ ENABLED_BY_DEFAULT_SWITCH_PARAMS = [
     "MOTION_DET_ENABLE",  # Motion detection enable (config)
     "LED_ENABLE",         # LED enable (config)
 ]
+
+# PTZ: START_PTZ takes a JSON string of motor speeds (ps pan, ts tilt, zs
+# zoom), not offsets. The camera keeps turning until STOP_PTZ or its end stop,
+# so the time between the two decides how far it moves.
+# Start and stop codes; the second pair is START_PTZ_2 and STOP_PTZ_2.
+PTZ_CODES = ("807", "808")
+PTZ2_CODES = ("841", "842")
+PTZ_STOP_VALUE = "{}"
+PTZ_DIRECTIONS = {
+    "up": '{"ps":0,"ts":20,"zs":0}',
+    "down": '{"ps":0,"ts":-20,"zs":0}',
+    "left": '{"ps":-80,"ts":0,"zs":0}',
+    "right": '{"ps":80,"ts":0,"zs":0}',
+}
+# Seconds. A full pan takes about 4 s, so the default is a small nudge.
+PTZ_DEFAULT_DURATION = 0.15
+PTZ_MIN_DURATION = 0.05
+PTZ_MAX_DURATION = 5.0

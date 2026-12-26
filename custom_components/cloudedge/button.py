@@ -15,8 +15,8 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN
-from .entity import CloudEdgeEntityMixin
+from .const import DOMAIN, PTZ_DEFAULT_DURATION, PTZ_DIRECTIONS
+from .entity import CloudEdgeEntityMixin, is_camera_device, ptz_codes
 
 if TYPE_CHECKING:
     from . import CloudEdgeCoordinator
@@ -33,10 +33,15 @@ async def async_setup_entry(
     coordinator = hass.data[DOMAIN][config_entry.entry_id]
 
     def _build_buttons() -> list[ButtonEntity]:
-        return [
-            CloudEdgeRefreshButton(coordinator, device_sn, device_data)
-            for device_sn, device_data in (coordinator.data or {}).items()
-        ]
+        buttons: list[ButtonEntity] = []
+        for device_sn, device_data in (coordinator.data or {}).items():
+            buttons.append(CloudEdgeRefreshButton(coordinator, device_sn, device_data))
+            if is_camera_device(device_data) and ptz_codes(device_data):
+                buttons.extend(
+                    CloudEdgePtzButton(coordinator, device_sn, device_data, direction)
+                    for direction in PTZ_DIRECTIONS
+                )
+        return buttons
 
     if not coordinator.data:
         _LOGGER.warning("No device data available yet, button entities will be added when data is available")
@@ -141,3 +146,41 @@ class CloudEdgeRefreshButton(
             raise HomeAssistantError(
                 f"Error refreshing parameters for {self._device_name}: {e}"
             ) from e
+
+
+class CloudEdgePtzButton(CloudEdgeEntityMixin, CoordinatorEntity, ButtonEntity):
+    """Button entity that nudges a pan/tilt camera in one direction."""
+
+    _attr_has_entity_name = True
+    _attr_entity_registry_enabled_default = False
+
+    def __init__(
+        self,
+        coordinator,
+        device_sn: str,
+        device_data: Dict[str, Any],
+        direction: str,
+    ) -> None:
+        """Initialize a PTZ direction button."""
+        super().__init__(coordinator)
+        self._serial_number = device_sn
+        self._device_info = device_data
+        self._direction = direction
+
+        self._attr_name = f"PTZ {direction}"
+        self._attr_unique_id = f"{device_sn}_ptz_{direction}"
+        self._attr_icon = f"mdi:arrow-{direction}-bold"
+
+    @property
+    def available(self) -> bool:
+        """Return if entity is available."""
+        return (
+            self.coordinator.last_update_success
+            and self._serial_number in self.coordinator.data
+        )
+
+    async def async_press(self) -> None:
+        """Move the camera by one small step."""
+        await self.coordinator.async_move_ptz(
+            self._serial_number, self._direction, PTZ_DEFAULT_DURATION
+        )
