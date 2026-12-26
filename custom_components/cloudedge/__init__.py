@@ -1319,9 +1319,10 @@ class CloudEdgeCoordinator(DataUpdateCoordinator):
         """
         start_code, stop_code = codes
         try:
-            # Wakes a dormant battery camera first.
+            # Wakes a dormant battery camera first. Direct, as in the app: a
+            # camera that just woke can ignore the default form.
             if not self.client.set_device_config(
-                serial_number, {start_code: speeds}, device_id=device_id
+                serial_number, {start_code: speeds}, device_id=device_id, direct=True
             ):
                 raise HomeAssistantError("the start command was not accepted")
             time.sleep(duration)
@@ -1333,14 +1334,27 @@ class CloudEdgeCoordinator(DataUpdateCoordinator):
         self._stop_ptz(serial_number, device_id, stop_code)
 
     def _stop_ptz(self, serial_number: str, device_id: Any, stop_code: str) -> None:
-        """Stop the motor, without a status check that would delay it."""
-        if not self.client.set_device_config(
-            serial_number,
-            {stop_code: PTZ_STOP_VALUE},
-            auto_wake=False,
-            device_id=device_id,
-        ):
-            raise HomeAssistantError("the stop command was not accepted")
+        """Stop the motor, without a status check that would delay it.
+
+        The library sends a direct command only once, and a lost stop leaves
+        the camera turning: try again before giving up.
+        """
+        for attempt in range(3):
+            if attempt:
+                time.sleep(0.5)
+            try:
+                if self.client.set_device_config(
+                    serial_number,
+                    {stop_code: PTZ_STOP_VALUE},
+                    auto_wake=False,
+                    device_id=device_id,
+                    direct=True,
+                ):
+                    return
+                error: Exception = HomeAssistantError("the stop command was not accepted")
+            except Exception as err:
+                error = err
+        raise error
 
     async def async_get_stream_source(self, serial_number: str) -> str | None:
         """Return a local stream source URL for the requested device."""

@@ -18,9 +18,9 @@ from conftest import load_empty_registries
 from test_coordinator import make_coordinator
 from test_services import make_hass, registered_handlers
 
-START_LEFT = call("sn-a", {"807": '{"ps":-80,"ts":0,"zs":0}'}, device_id="id-a")
-START_RIGHT = call("sn-a", {"807": '{"ps":80,"ts":0,"zs":0}'}, device_id="id-a")
-STOP = call("sn-a", {"808": "{}"}, auto_wake=False, device_id="id-a")
+START_LEFT = call("sn-a", {"807": '{"ps":-80,"ts":0,"zs":0}'}, device_id="id-a", direct=True)
+START_RIGHT = call("sn-a", {"807": '{"ps":80,"ts":0,"zs":0}'}, device_id="id-a", direct=True)
+STOP = call("sn-a", {"808": "{}"}, auto_wake=False, device_id="id-a", direct=True)
 
 
 def camera(suffix="a", name="Camera", type_id=1):
@@ -82,12 +82,19 @@ def test_stop_is_sent_even_when_the_start_fails(tmp_path, sleep, start):
 
 
 @pytest.mark.parametrize("stop", [TimeoutError("no reply"), False])
-def test_a_failed_stop_is_reported(tmp_path, sleep, stop):
+def test_a_failed_stop_is_repeated_then_reported(tmp_path, sleep, stop):
     async def run():
         coordinator = ptz_coordinator(tmp_path)
-        coordinator.client.set_device_config.side_effect = [True, stop]
+        send = coordinator.client.set_device_config
+        send.side_effect = [True, stop, True]
+        await coordinator.async_move_ptz("sn-a", "left", 0.5)
+        assert send.call_args_list == [START_LEFT, STOP, STOP]
+
+        send.reset_mock()
+        send.side_effect = [True, stop, stop, stop]
         with pytest.raises(HomeAssistantError, match="Failed to move"):
             await coordinator.async_move_ptz("sn-a", "left", 0.5)
+        assert send.call_args_list == [START_LEFT, STOP, STOP, STOP]
     asyncio.run(run())
 
 
