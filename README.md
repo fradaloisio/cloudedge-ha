@@ -111,6 +111,7 @@ integration.
 | `cloudedge.refresh_parameters` | Reads only a device's parameters again. |
 | `cloudedge.get_coordinator_info` | Logs each account's refresh interval, last update and active live streams at INFO level. |
 | `cloudedge.sync_recordings` | Downloads the SD card recordings of the last `days` days (1 to 7, default 1, never past the retention) that are missing in the recordings folder. Wakes battery cameras. Needs **Save SD card recordings**. |
+| `cloudedge.ptz` | Turns a pan/tilt camera `up`, `down`, `left` or `right` for `duration` seconds (0.05 to 5, default 0.15), then stops it. Wakes battery cameras. |
 | `cloudedge.clear_cache` | Deletes the saved CloudEdge session file. The current session goes on; the next login (after a restart, a reload or a rejected session) starts a new one, which logs the account out of the phone app. |
 
 Devices are chosen by `device_name` or `device_id`; Developer Tools →
@@ -135,6 +136,19 @@ data:
 a positive integer and is experimental. The portion format has not been
 verified on hardware. Direct commands are sent once. If a request times out,
 check the device before repeating it.
+
+To move a pan/tilt camera from a dashboard, enable its four **PTZ** buttons on
+the device page. They are disabled by default, because the device data does not
+reliably tell whether a camera has a motor. Each press is a small step; use
+`cloudedge.ptz` for longer moves:
+
+```yaml
+action: cloudedge.ptz
+data:
+  device_name: "Front Door"
+  direction: left
+  duration: 0.5
+```
 
 Every push event from a camera (motion, person, visitor, package and the other
 alarm types) also fires a `cloudedge_event` event with `device_id`, `serial_number`,
