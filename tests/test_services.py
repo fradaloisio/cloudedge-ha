@@ -59,6 +59,7 @@ def test_set_parameter_targets_device_id_with_duplicate_names(tmp_path):
         coordinator.async_set_device_parameter.assert_awaited_once_with(
             "sn-b", "167", "1",
             device={"name": "Camera", "device_id": "id-b", "serial_number": "sn-b"},
+            direct=False,
         )
         coordinator.async_request_refresh.assert_awaited_once()
         # Local resolution: no cloud lookup was needed.
@@ -87,8 +88,36 @@ def test_set_parameter_resolves_local_name_without_cloud_lookup(tmp_path):
         coordinator.async_set_device_parameter.assert_awaited_once_with(
             "sn-a", "150", 0,
             device={"name": "Front Door", "device_id": "id-a", "serial_number": "sn-a"},
+            direct=False,
         )
         coordinator.client.find_device_by_name.assert_not_called()
+
+    asyncio.run(run())
+
+
+def test_set_parameter_direct_action_reaches_client(tmp_path):
+    async def run():
+        coordinator = make_coordinator(tmp_path)
+        coordinator.data = {
+            "sn-a": {"name": "Pet Camera", "device_id": "id-a", "serial_number": "sn-a"},
+        }
+        coordinator.client.set_device_config.return_value = True
+        coordinator.async_request_refresh = AsyncMock()
+        hass = make_hass(coordinator)
+        handlers = await registered_handlers(hass)
+
+        # PET_FEED is an 800-series action: direct=True must reach the
+        # client so the write omits target=server and hits the device.
+        await handlers["set_parameter"](Mock(data={
+            "device_name": "Pet Camera",
+            "parameter_name": "PET_FEED",
+            "value": 1,
+            "direct": True,
+        }))
+
+        coordinator.client.set_device_config.assert_called_once_with(
+            "sn-a", {"845": 1}, device_id="id-a", direct=True
+        )
 
     asyncio.run(run())
 
@@ -449,3 +478,73 @@ def test_sync_recordings_fetches_the_targeted_camera(tmp_path):
         coordinator.recordings.sync.assert_called_once_with(["sn-a"], 3)
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize(
+    ("parameter", "value"),
+    [
+        ("MOTION_DET_ENABLE", 1),
+        ("UNKNOWN_ACTION", 1),
+        ("PET_FEED", 2),
+        ("PET_FEED", True),
+        ("PET_FEED_2", 0),
+        ("PET_FEED_2", -1),
+        ("PET_FEED_2", True),
+        ("PET_FEED_2", 1.5),
+        ("PET_FEED_2", "2"),
+        ("PET_FEED_2", {"parts": 2}),
+    ],
+)
+def test_direct_action_rejects_invalid_writes(tmp_path, parameter, value):
+    async def run():
+        coordinator = make_coordinator(tmp_path)
+        coordinator.data = {"sn": {"name": "Camera", "serial_number": "sn"}}
+        handlers = await registered_handlers(make_hass(coordinator))
+        data = services.SET_PARAMETER_SCHEMA({
+            "device_name": "Camera", "direct": True,
+            "parameter_name": parameter, "value": value,
+        })
+        with pytest.raises(HomeAssistantError):
+            await handlers["set_parameter"](Mock(data=data))
+        coordinator.client.set_device_config.assert_not_called()
+
+    asyncio.run(run())
+
+
+def test_direct_action_requires_one_exact_loaded_device(tmp_path):
+    async def run():
+        first = make_coordinator(tmp_path)
+        second = make_coordinator(tmp_path)
+        for key, coord in (("a", first), ("b", second)):
+            coord.data = {key: {"name": "Camera", "serial_number": key, "device_id": key}}
+            coord.async_request_refresh = AsyncMock()
+            coord.async_refresh_device_config = AsyncMock()
+        hass = make_hass(first)
+        hass.data[DOMAIN]["second-entry"] = second
+        handlers = await registered_handlers(hass)
+        data = {"direct": True, "parameter_name": "PET_FEED_2", "value": 2}
+        for target in (
+            {"device_name": "Camera"},
+            {"device_name": "Cam"},
+            {"device_name": " "},
+            {"device_name": "Camera", "device_id": "missing"},
+        ):
+            with pytest.raises(HomeAssistantError):
+                await handlers["set_parameter"](Mock(data=data | target))
+        for coord in (first, second):
+            coord.client.find_device_by_name.assert_not_called()
+            coord.client.set_device_config.assert_not_called()
+
+        await handlers["set_parameter"](Mock(data=data | {"device_id": "b"}))
+        first.client.set_device_config.assert_not_called()
+        second.client.set_device_config.assert_called_once_with(
+            "b", {"850": 2}, device_id="b", direct=True
+        )
+
+    asyncio.run(run())
+
+
+def test_direct_action_defaults_to_off():
+    data = {"device_name": "Camera", "parameter_name": "PET_FEED", "value": 1}
+    assert services.SET_PARAMETER_SCHEMA(data)["direct"] is False
+    assert services.SET_PARAMETER_SCHEMA(data | {"direct": "false"})["direct"] is False

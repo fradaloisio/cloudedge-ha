@@ -48,6 +48,7 @@ SET_PARAMETER_SCHEMA = vol.Schema(
         vol.Optional("device_id"): cv.string,
         vol.Required("parameter_name"): cv.string,
         vol.Required("value"): vol.Any(int, float, str, bool, dict),
+        vol.Optional("direct", default=False): cv.boolean,
     }
 )
 
@@ -118,6 +119,38 @@ def _find_in_coordinator_data(
             if info.get("name") == device_name:
                 return coord, info
     return None
+
+
+def _direct_action_target(
+    hass: HomeAssistant, call: ServiceCall
+) -> tuple[Any, dict[str, Any]]:
+    """Require one exact loaded device for a physical action."""
+    field = "device_id" if "device_id" in call.data else "name"
+    target = call.data.get("device_id" if field == "device_id" else "device_name")
+    if not target or not target.strip():
+        raise HomeAssistantError("Specify a non-empty CloudEdge device_id or device_name")
+
+    matches = [
+        (coord, device)
+        for coord in _iter_coordinators(hass)
+        for device in (coord.data or {}).values()
+        if device.get(field) is not None and str(device[field]) == target
+    ]
+    if not matches:
+        raise HomeAssistantError("No exact match for this direct action. Refresh devices first.")
+    if len(matches) > 1:
+        raise HomeAssistantError("Ambiguous direct action target. Use a unique CloudEdge device_id.")
+    return matches[0]
+
+
+def _validate_direct_action(code: str, value: Any) -> None:
+    """Validate before converting boolean switch values to integers."""
+    if not code.isdigit() or not 800 <= int(code) <= 899:
+        raise HomeAssistantError("Direct actions require a known 800-series parameter")
+    if code == "850" and (type(value) is not int or value < 1):
+        raise HomeAssistantError("PET_FEED_2 requires a positive integer portion count")
+    if code == "845" and (type(value) is not int or value != 1):
+        raise HomeAssistantError("PET_FEED requires the integer 1")
 
 
 async def _resolve_target(
@@ -225,7 +258,11 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         parameter_name = call.data["parameter_name"]
         value = call.data["value"]
 
-        coordinator, device = await _resolve_target(hass, call)
+        direct = call.data.get("direct", False)
+        if direct:
+            coordinator, device = _direct_action_target(hass, call)
+        else:
+            coordinator, device = await _resolve_target(hass, call)
         label = call.data.get("device_id") or call.data.get("device_name")
 
         serial_number = device.get("serial_number")
@@ -240,6 +277,8 @@ async def async_setup_services(hass: HomeAssistant) -> None:
                 f"Unknown parameter {parameter_name}; use an IoT parameter name "
                 "such as FRONT_LIGHT_SWITCH or MOTION_DET_ENABLE"
             )
+        if direct:
+            _validate_direct_action(parameter_code, value)
         # Encode boolean switch states as integers while preserving text
         # and fractional values for other IoT parameters.
         value = int(value) if isinstance(value, bool) else value
@@ -255,7 +294,8 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         # share the same name. Pass the resolved identity: the fallback
         # device may not be in coordinator data yet.
         await coordinator.async_set_device_parameter(
-            serial_number, parameter_code, value, device=device
+            serial_number, parameter_code, value, device=device,
+            direct=direct,
         )
         await coordinator.async_request_refresh()
 

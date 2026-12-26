@@ -85,7 +85,7 @@ The camera brand and country do not determine the app.
 The selected app is saved per account and reused for reauthentication.
 Existing manual profiles remain usable. Login errors 1017 and 1018 alone
 cannot identify the app, so the integration never tries another app automatically.
-Home Assistant installs [pycloudedge 0.4.0](https://pypi.org/project/pycloudedge/0.4.0/)
+Home Assistant installs [pycloudedge 0.5.0](https://pypi.org/project/pycloudedge/0.5.0/)
 automatically. Restart Home Assistant after updating the integration.
 
 To change the options later, open the CloudEdge integration there and select
@@ -105,7 +105,7 @@ integration.
 
 | Action | What it does |
 | --- | --- |
-| `cloudedge.set_parameter` | Sets an IoT parameter of a device, named like `MOTION_DET_ENABLE`. |
+| `cloudedge.set_parameter` | Sets an IoT parameter of a device, named like `MOTION_DET_ENABLE`. Set `direct: true` for 800-series action codes such as `PET_FEED` so the action reaches the device instead of only being stored server-side. |
 | `cloudedge.get_device_info` | Fires a `cloudedge_device_info` event with the device's details, secrets redacted; `include_config` adds its parameters. |
 | `cloudedge.refresh_device` | Reads one device again from the cloud, or every device when none is given. |
 | `cloudedge.refresh_parameters` | Reads only a device's parameters again. |
@@ -115,6 +115,26 @@ integration.
 
 Devices are chosen by `device_name` or `device_id`; Developer Tools →
 Actions lists the fields of each action.
+
+**Direct device actions are off by default.** On a compatible pet camera,
+the following action dispenses a treat through the cloud. Replace the sample
+name with an exact, unique device name. If names repeat, use the CloudEdge
+`device_id` instead. It takes precedence over the name. Direct actions only
+use devices already loaded in Home Assistant.
+
+```yaml
+action: cloudedge.set_parameter
+data:
+  device_name: "Pet Camera"
+  parameter_name: PET_FEED
+  value: 1
+  direct: true
+```
+
+`PET_FEED` requires the integer `1`. For portion feeders, `PET_FEED_2` accepts
+a positive integer and is experimental. The portion format has not been
+verified on hardware. Direct commands are sent once. If a request times out,
+check the device before repeating it.
 
 Every push event from a camera (motion, person, visitor, package and the other
 alarm types) also fires a `cloudedge_event` event with `device_id`, `serial_number`,
@@ -409,7 +429,7 @@ When testing changes in both repositories, install the corresponding local
 library before publishing the integration that requires it. Both `manifest.json`
 and `requirements-dev.txt` must pin the same library version.
 
-See [Release preparation](RELEASE.md) for the 1.8.1 / 0.4.0 release,
+See [Release preparation](RELEASE.md) for the 1.9.0 / 0.5.0 release,
 local artifact validation and publication order.
 
 ### Test with Docker

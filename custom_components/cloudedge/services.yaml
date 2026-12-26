@@ -32,6 +32,17 @@ set_parameter:
       required: true
       selector:
         object:
+    direct:
+      name: Direct device action
+      description: >-
+        Send a known 800-series action through the cloud to one device.
+        Use an exact, unique name or CloudEdge device_id. PET_FEED takes
+        the integer 1. Experimental PET_FEED_2 takes a positive integer.
+        Leave off for ordinary settings.
+      required: false
+      default: false
+      selector:
+        boolean:
 
 get_device_info:
   name: Get Device Info
