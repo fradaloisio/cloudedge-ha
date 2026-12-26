@@ -293,8 +293,9 @@ ENABLED_BY_DEFAULT_SWITCH_PARAMS = [
 # PTZ: START_PTZ takes a JSON string of motor speeds (ps pan, ts tilt, zs
 # zoom), not offsets. The camera keeps turning until STOP_PTZ or its end stop,
 # so the time between the two decides how far it moves.
-PTZ_START_CODE = "807"
-PTZ_STOP_CODE = "808"
+# Start and stop codes; the second pair is START_PTZ_2 and STOP_PTZ_2.
+PTZ_CODES = ("807", "808")
+PTZ2_CODES = ("841", "842")
 PTZ_STOP_VALUE = "{}"
 PTZ_DIRECTIONS = {
     "up": '{"ps":0,"ts":20,"zs":0}',

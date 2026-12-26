@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Move pan/tilt cameras with the new `cloudedge.ptz` action or with four **PTZ** buttons per camera. The buttons are disabled by default, because the device data does not reliably tell whether a camera has a motor.
+- Move pan/tilt cameras with the new `cloudedge.ptz` action or with four **PTZ** buttons, disabled by default, on each camera that reports a motor.
 
 ## 1.9.0
 

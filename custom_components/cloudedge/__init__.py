@@ -35,13 +35,12 @@ from .const import (
     CONF_COUNTRY_CODE,
     CONF_PHONE_CODE,
     CONF_REFRESH_INTERVAL,
+    PTZ_CODES,
     PTZ_DIRECTIONS,
-    PTZ_START_CODE,
-    PTZ_STOP_CODE,
     PTZ_STOP_VALUE,
     VIDEO_PASSWORD_SET_CODE,
 )
-from .entity import is_camera_device
+from .entity import is_camera_device, ptz_codes
 from .options import entry_options, recording_options, stream_options, video_passwords
 from .recordings import RecordingManager
 from .services import async_setup_services, async_unload_services
@@ -1287,45 +1286,57 @@ class CloudEdgeCoordinator(DataUpdateCoordinator):
         if self.client is None or device is None:
             raise HomeAssistantError(f"Device {serial_number} is not available")
         # Queue repeated presses: overlapping moves would stop each other.
-        async with self._ptz_locks.setdefault(serial_number, asyncio.Lock()):
-            try:
-                await self.hass.async_add_executor_job(
-                    self._move_ptz,
-                    serial_number,
-                    device.get("device_id"),
-                    PTZ_DIRECTIONS[direction],
-                    duration,
-                )
-            except Exception as err:
-                raise HomeAssistantError(f"Failed to move the camera: {err}") from err
+        lock = self._ptz_locks.setdefault(serial_number, asyncio.Lock())
+        await lock.acquire()
+        move = self.hass.async_add_executor_job(
+            self._move_ptz,
+            serial_number,
+            device.get("device_id"),
+            ptz_codes(device) or PTZ_CODES,
+            PTZ_DIRECTIONS[direction],
+            duration,
+        )
+        # The job outlives a cancelled caller, such as a restarted script:
+        # only its end lets the next move start.
+        move.add_done_callback(lambda _: lock.release())
+        try:
+            await asyncio.shield(move)
+        except Exception as err:
+            raise HomeAssistantError(f"Failed to move the camera: {err}") from err
 
     def _move_ptz(
-        self, serial_number: str, device_id: Any, speeds: str, duration: float
+        self,
+        serial_number: str,
+        device_id: Any,
+        codes: tuple[str, str],
+        speeds: str,
+        duration: float,
     ) -> None:
         """Start, wait and stop in one executor job, which cannot be cancelled.
 
         async_set_device_parameter is not used here: it reads the whole
         configuration back after each write, which would delay the stop.
         """
+        start_code, stop_code = codes
         try:
             # Wakes a dormant battery camera first.
             if not self.client.set_device_config(
-                serial_number, {PTZ_START_CODE: speeds}, device_id=device_id
+                serial_number, {start_code: speeds}, device_id=device_id
             ):
                 raise HomeAssistantError("the start command was not accepted")
             time.sleep(duration)
         except Exception:
             # The start may have arrived even when its reply did not.
             with contextlib.suppress(Exception):
-                self._stop_ptz(serial_number, device_id)
+                self._stop_ptz(serial_number, device_id, stop_code)
             raise
-        self._stop_ptz(serial_number, device_id)
+        self._stop_ptz(serial_number, device_id, stop_code)
 
-    def _stop_ptz(self, serial_number: str, device_id: Any) -> None:
+    def _stop_ptz(self, serial_number: str, device_id: Any, stop_code: str) -> None:
         """Stop the motor, without a status check that would delay it."""
         if not self.client.set_device_config(
             serial_number,
-            {PTZ_STOP_CODE: PTZ_STOP_VALUE},
+            {stop_code: PTZ_STOP_VALUE},
             auto_wake=False,
             device_id=device_id,
         ):

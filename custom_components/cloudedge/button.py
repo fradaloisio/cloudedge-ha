@@ -16,7 +16,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN, PTZ_DEFAULT_DURATION, PTZ_DIRECTIONS
-from .entity import CloudEdgeEntityMixin, is_camera_device
+from .entity import CloudEdgeEntityMixin, is_camera_device, ptz_codes
 
 if TYPE_CHECKING:
     from . import CloudEdgeCoordinator
@@ -36,7 +36,7 @@ async def async_setup_entry(
         buttons: list[ButtonEntity] = []
         for device_sn, device_data in (coordinator.data or {}).items():
             buttons.append(CloudEdgeRefreshButton(coordinator, device_sn, device_data))
-            if is_camera_device(device_data):
+            if is_camera_device(device_data) and ptz_codes(device_data):
                 buttons.extend(
                     CloudEdgePtzButton(coordinator, device_sn, device_data, direction)
                     for direction in PTZ_DIRECTIONS
@@ -152,7 +152,6 @@ class CloudEdgePtzButton(CloudEdgeEntityMixin, CoordinatorEntity, ButtonEntity):
     """Button entity that nudges a pan/tilt camera in one direction."""
 
     _attr_has_entity_name = True
-    # Nothing in the device data reliably tells whether a motor is fitted.
     _attr_entity_registry_enabled_default = False
 
     def __init__(

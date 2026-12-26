@@ -138,9 +138,9 @@ verified on hardware. Direct commands are sent once. If a request times out,
 check the device before repeating it.
 
 To move a pan/tilt camera from a dashboard, enable its four **PTZ** buttons on
-the device page. They are disabled by default, because the device data does not
-reliably tell whether a camera has a motor. Each press is a small step; use
-`cloudedge.ptz` for longer moves:
+the device page. They are disabled by default, and only cameras that report a
+motor have them. Each press is a small step; use `cloudedge.ptz` for longer
+moves:
 
 ```yaml
 action: cloudedge.ptz

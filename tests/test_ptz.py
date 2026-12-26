@@ -12,12 +12,14 @@ from homeassistant.exceptions import HomeAssistantError
 
 from custom_components.cloudedge import button, services
 from custom_components.cloudedge.const import DOMAIN, PTZ_DIRECTIONS
+from custom_components.cloudedge.entity import ptz_codes
 
 from conftest import load_empty_registries
 from test_coordinator import make_coordinator
 from test_services import make_hass, registered_handlers
 
 START_LEFT = call("sn-a", {"807": '{"ps":-80,"ts":0,"zs":0}'}, device_id="id-a")
+START_RIGHT = call("sn-a", {"807": '{"ps":80,"ts":0,"zs":0}'}, device_id="id-a")
 STOP = call("sn-a", {"808": "{}"}, auto_wake=False, device_id="id-a")
 
 
@@ -25,6 +27,7 @@ def camera(suffix="a", name="Camera", type_id=1):
     return {
         "name": name, "device_id": f"id-{suffix}",
         "serial_number": f"sn-{suffix}", "type_id": type_id,
+        "capabilities": {"ptz": 1},
     }
 
 
@@ -102,6 +105,24 @@ def test_cancelling_the_caller_still_stops_the_camera(tmp_path):
     asyncio.run(run())
 
 
+def test_the_next_move_waits_for_a_cancelled_one(tmp_path):
+    async def run():
+        coordinator = ptz_coordinator(tmp_path)
+        first = asyncio.create_task(coordinator.async_move_ptz("sn-a", "left", 0.3))
+        while not coordinator.client.set_device_config.called:
+            await asyncio.sleep(0.01)
+        waiting = asyncio.create_task(coordinator.async_move_ptz("sn-a", "up", 0.05))
+        await asyncio.sleep(0.01)
+        first.cancel()
+        waiting.cancel()
+        await coordinator.async_move_ptz("sn-a", "right", 0.05)
+        # The move that was still waiting never starts.
+        assert coordinator.client.set_device_config.call_args_list == [
+            START_LEFT, STOP, START_RIGHT, STOP,
+        ]
+    asyncio.run(run())
+
+
 def test_repeated_presses_do_not_overlap(tmp_path):
     async def run():
         coordinator = ptz_coordinator(tmp_path)
@@ -121,10 +142,40 @@ def test_unknown_camera_is_rejected(tmp_path):
     asyncio.run(run())
 
 
-def test_buttons_are_for_cameras_and_disabled_by_default(tmp_path, sleep):
+@pytest.mark.parametrize("capabilities, codes", [
+    ({"ptz": 1}, ("807", "808")),
+    ({"ptz": 1, "ptz2": 1}, ("807", "808")),
+    ({"ptz2": 1}, ("841", "842")),
+    ({"ptz": 1, "ptz2": 1, "msc": '[{"v_id": 4, "ptz2": 1}]'}, ("841", "842")),
+    ({"ptz": 0, "ptz2": "0"}, None),
+    ({"ptz": "unknown"}, None),
+    ({}, None),
+    (None, None),
+])
+def test_motor_codes_follow_the_reported_capabilities(capabilities, codes):
+    assert ptz_codes({"capabilities": capabilities}) == codes
+
+
+@pytest.mark.parametrize("capabilities, start, stop", [
+    ({"ptz2": 1}, "841", "842"),
+    # The action can still try a camera that reports nothing.
+    ({}, "807", "808"),
+])
+def test_a_move_uses_the_codes_of_the_camera(tmp_path, sleep, capabilities, start, stop):
+    async def run():
+        coordinator = ptz_coordinator(tmp_path)
+        coordinator.data["sn-a"]["capabilities"] = capabilities
+        await coordinator.async_move_ptz("sn-a", "left", 0.5)
+        sent = [c.args[1] for c in coordinator.client.set_device_config.call_args_list]
+        assert sent == [{start: PTZ_DIRECTIONS["left"]}, {stop: "{}"}]
+    asyncio.run(run())
+
+
+def test_buttons_are_for_cameras_with_a_motor_and_disabled_by_default(tmp_path, sleep):
     async def run():
         coordinator = ptz_coordinator(tmp_path)
         coordinator.data["sn-b"] = camera("b", "Chime", type_id=99)
+        coordinator.data["sn-c"] = {**camera("c", "Fixed"), "capabilities": {"ptz": 0}}
         hass = coordinator.hass
         await load_empty_registries(hass)
         hass.data[DOMAIN] = {coordinator.config_entry.entry_id: coordinator}
@@ -134,7 +185,7 @@ def test_buttons_are_for_cameras_and_disabled_by_default(tmp_path, sleep):
         assert set(ptz) == {f"sn-a_ptz_{direction}" for direction in PTZ_DIRECTIONS}
         assert not any(e.entity_registry_enabled_default for e in ptz.values())
         assert {e.unique_id for e in entities} - set(ptz) == {
-            "sn-a_refresh_parameters", "sn-b_refresh_parameters",
+            "sn-a_refresh_parameters", "sn-b_refresh_parameters", "sn-c_refresh_parameters",
         }
         await ptz["sn-a_ptz_left"].async_press()
         assert coordinator.client.set_device_config.call_args_list == [START_LEFT, STOP]

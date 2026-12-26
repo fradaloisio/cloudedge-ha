@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from .const import BATTERY_PARAMETER_CODE, DOMAIN
+from .const import BATTERY_PARAMETER_CODE, DOMAIN, PTZ2_CODES, PTZ_CODES
 
 # Device type_ids that expose camera/live-stream capabilities. Devices
 # without a matching type_id (chimes, sensors, ...) must never become
@@ -14,6 +14,22 @@ CAMERA_TYPE_IDS = (1, 2, 3, 4, 5)
 def is_camera_device(device_info: dict[str, Any] | None) -> bool:
     """Return True for devices that support camera/live-stream entities."""
     return bool(device_info) and device_info.get("type_id") in CAMERA_TYPE_IDS
+
+
+def ptz_codes(device_info: dict[str, Any] | None) -> tuple[str, str] | None:
+    """Return the start and stop codes of a camera's motor, None without one.
+
+    Reads the capabilities that the CloudEdge app reads, and picks the codes
+    the way it does.
+    """
+    capabilities = (device_info or {}).get("capabilities") or {}
+    try:
+        ptz, ptz2 = (int(capabilities.get(key) or 0) > 0 for key in ("ptz", "ptz2"))
+    except ValueError:
+        return None
+    if not (ptz or ptz2):
+        return None
+    return PTZ2_CODES if capabilities.get("msc") or not ptz else PTZ_CODES
 
 
 def is_battery_device(device_info: dict[str, Any] | None) -> bool:
