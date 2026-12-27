@@ -107,9 +107,39 @@
     }
   },
   "entity": {
+    "button": {
+      "ptz_up": {
+        "name": "PTZ aufwärts"
+      },
+      "ptz_down": {
+        "name": "PTZ abwärts"
+      },
+      "ptz_left": {
+        "name": "PTZ links"
+      },
+      "ptz_right": {
+        "name": "PTZ rechts"
+      }
+    },
     "image": {
       "last_alarm": {
         "name": "Letzter Alarm"
+      }
+    },
+    "sensor": {
+      "live_view": {
+        "name": "Live-Ansicht",
+        "state": {
+          "idle": "Inaktiv",
+          "starting": "Wird gestartet",
+          "waking": "Kamera wird geweckt",
+          "connecting": "Verbindung wird aufgebaut",
+          "reconnecting": "Verbindung wird neu aufgebaut",
+          "streaming": "Überträgt",
+          "no_video": "Kein Video empfangen",
+          "retry_cooldown": "Antwortet nicht, pausiert",
+          "live_limit": "Pausiert, um Akku zu sparen"
+        }
       }
     }
   },
@@ -132,6 +162,40 @@
     "video_password_missing": {
       "title": "{camera} braucht ihr Video-Passwort",
       "description": "Für {camera} ist in der CloudEdge-App ein Video-Passwort gesetzt. Ohne es ignoriert die Kamera Home Assistant: keine Live-Ansicht und keine Aufnahmen. Trage es in den CloudEdge-Optionen unter \"Video-Passwort einer Kamera\" ein."
+    }
+  },
+  "selector": {
+    "ptz_direction": {
+      "options": {
+        "up": "Aufwärts",
+        "down": "Abwärts",
+        "left": "Links",
+        "right": "Rechts"
+      }
+    }
+  },
+  "services": {
+    "ptz": {
+      "name": "Kamera bewegen",
+      "description": "Dreht eine schwenkbare Kamera für kurze Zeit und hält sie dann an. Weckt Akku-Kameras. Bei einer Kamera ohne Motor passiert nichts.",
+      "fields": {
+        "device_name": {
+          "name": "Gerätename",
+          "description": "Der genaue Name der Kamera. Bei mehrfach vergebenen Namen die Geräte-ID verwenden."
+        },
+        "device_id": {
+          "name": "Geräte-ID",
+          "description": "Die CloudEdge-ID der Kamera. Hat Vorrang vor dem Namen."
+        },
+        "direction": {
+          "name": "Richtung",
+          "description": "Wohin sich die Kamera dreht."
+        },
+        "duration": {
+          "name": "Dauer",
+          "description": "Wie lange der Motor läuft. Ein voller Schwenk dauert etwa 4 Sekunden."
+        }
+      }
     }
   }
 }

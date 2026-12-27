@@ -151,37 +151,26 @@ sync_recordings:
           mode: box
 
 ptz:
-  name: Move Camera
-  description: >-
-    Turn a pan/tilt camera for a short time, then stop it. Wakes battery
-    cameras. Does nothing on a camera without a motor.
   fields:
     device_name:
-      name: Device Name
-      description: The exact name of the camera. Use device_id when names repeat.
       required: false
       selector:
         text:
     device_id:
-      name: Device ID
-      description: The device_id of the camera. Takes precedence over device_name.
       required: false
       selector:
         text:
     direction:
-      name: Direction
-      description: Where the camera turns.
       required: true
       selector:
         select:
+          translation_key: ptz_direction
           options:
             - up
             - down
             - left
             - right
     duration:
-      name: Duration
-      description: How long the motor runs. A full pan takes about 4 seconds.
       required: false
       default: 0.15
       selector:

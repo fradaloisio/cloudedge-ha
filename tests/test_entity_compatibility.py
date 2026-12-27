@@ -164,7 +164,7 @@ def test_all_sensor_identities_match_the_legacy_schema(tmp_path):
         hass.data[DOMAIN] = {coordinator.config_entry.entry_id: coordinator}
         entities = []
         await sensor.async_setup_entry(hass, coordinator.config_entry, entities.extend)
-        expected = {"cloudedge_sn_connection_status"}
+        expected = {"cloudedge_sn_connection_status", "cloudedge_sn_live_view"}
         expected.update(f"cloudedge_sn_{name}" for name, code in SENSOR_PARAMETERS.items() if code in config)
         # Device secrets never become sensors (test_secret_exposure.py).
         expected.update(

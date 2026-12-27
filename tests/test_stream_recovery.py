@@ -245,6 +245,18 @@ def test_failure_pause_restarts_from_a_minute_after_a_reset(monkeypatch, reset):
     assert camera.pause() == 60
 
 
+def test_view_without_video_says_so_until_the_next_one(monkeypatch):
+    # HA gives up on a silent camera and reconnects 10 s later: meanwhile
+    # 'worker_exit' looked like a live view closed by its viewer.
+    camera = SilentCamera(monkeypatch)
+    monkeypatch.setattr(CloudEdgeStreamBridge, "client_count", property(lambda self: 0))
+    assert camera.view()
+    assert camera.bridge.diagnostics()["stream_state"] == "no_video"
+    camera.next_frames = [H264_SPS + H264_PPS + H264_IDR]
+    assert camera.view()
+    assert camera.bridge.diagnostics()["stream_state"] == "worker_exit"
+
+
 def test_views_abandoned_before_video_never_pause_the_camera(monkeypatch):
     # A viewer who leaves while a battery camera is still waking ends the
     # attempt from the bridge (idle watch). That says nothing about the

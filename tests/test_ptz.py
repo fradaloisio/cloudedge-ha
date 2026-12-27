@@ -17,6 +17,7 @@ from custom_components.cloudedge.entity import ptz_codes
 from conftest import load_empty_registries
 from test_coordinator import make_coordinator
 from test_services import make_hass, registered_handlers
+from test_translations import ENGLISH
 
 START_LEFT = call("sn-a", {"807": '{"ps":-80,"ts":0,"zs":0}'}, device_id="id-a", direct=True)
 START_RIGHT = call("sn-a", {"807": '{"ps":80,"ts":0,"zs":0}'}, device_id="id-a", direct=True)
@@ -234,3 +235,9 @@ def test_action_targets_one_exact_camera(tmp_path, sleep):
 def test_action_rejects_invalid_moves(data):
     with pytest.raises(vol.Invalid):
         services.PTZ_SCHEMA({"device_id": "id-a", **data})
+
+
+def test_buttons_and_action_have_a_text_for_every_direction():
+    for direction in PTZ_DIRECTIONS:
+        assert f"entity.button.ptz_{direction}.name" in ENGLISH
+        assert f"selector.ptz_direction.options.{direction}" in ENGLISH

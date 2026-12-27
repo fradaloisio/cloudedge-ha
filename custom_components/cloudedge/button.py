@@ -167,7 +167,7 @@ class CloudEdgePtzButton(CloudEdgeEntityMixin, CoordinatorEntity, ButtonEntity):
         self._device_info = device_data
         self._direction = direction
 
-        self._attr_name = f"PTZ {direction}"
+        self._attr_translation_key = f"ptz_{direction}"
         self._attr_unique_id = f"{device_sn}_ptz_{direction}"
         self._attr_icon = f"mdi:arrow-{direction}-bold"
 

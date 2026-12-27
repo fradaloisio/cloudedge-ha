@@ -11,11 +11,18 @@ pytest.importorskip("homeassistant")
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import EntityPlatform
 
+from custom_components.cloudedge import sensor as sensor_platform
 from custom_components.cloudedge.const import DOMAIN, SENSOR_PARAMETERS
-from custom_components.cloudedge.sensor import CloudEdgeConfigSensor, CloudEdgeConnectionStatusSensor
+from custom_components.cloudedge.sensor import (
+    LIVE_VIEW_STATES,
+    CloudEdgeConfigSensor,
+    CloudEdgeConnectionStatusSensor,
+    CloudEdgeLiveViewSensor,
+)
 
 from conftest import load_empty_registries
 from test_coordinator import make_coordinator
+from test_translations import ENGLISH
 
 
 def test_stream_startup_is_separate_from_cloud_connection_status(tmp_path):
@@ -81,5 +88,33 @@ def test_every_curated_sensor_gets_a_state_once_enabled(tmp_path, monkeypatch):
             if state is None or float(state.state) != 50
         }
         assert without_value == set()
+
+    asyncio.run(run())
+
+
+def test_live_view_sensor_follows_the_stream(tmp_path, monkeypatch):
+    call_later = Mock()
+    monkeypatch.setattr(sensor_platform, "async_call_later", call_later)
+
+    async def run():
+        coordinator = make_coordinator(tmp_path)
+        sensor = CloudEdgeLiveViewSensor(coordinator, "sn", {"name": "Camera"})
+        sensor.hass, sensor.async_write_ha_state = coordinator.hass, Mock()
+        for state in LIVE_VIEW_STATES:
+            coordinator.get_stream_diagnostics = Mock(return_value={"stream_state": state})
+            assert sensor.native_value == state
+            assert f"entity.sensor.live_view.state.{state}" in ENGLISH
+        # What a finished view leaves behind.
+        coordinator.get_stream_diagnostics.return_value = {"stream_state": "worker_exit"}
+        assert sensor.native_value == "idle"
+        sensor._handle_coordinator_update()
+        call_later.assert_not_called()
+
+        # Nothing else announces the end of a pause.
+        coordinator.get_stream_diagnostics.return_value = {
+            "stream_state": "live_limit", "stream_live_limit_rest": 60,
+        }
+        sensor._handle_coordinator_update()
+        call_later.assert_called_once_with(coordinator.hass, 60.5, sensor._pause_ended)
 
     asyncio.run(run())
