@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Move pan/tilt cameras with the new `cloudedge.ptz` action or with four **PTZ** buttons, disabled by default, on each camera that reports a motor. Their texts are in English, Italian and German.
+- Move pan/tilt cameras with the new `cloudedge.ptz` action or with four **PTZ** buttons on each camera that reports a motor. Their texts are in English, Italian and German.
 - Add a ready-made dashboard with all your cameras: choose **CloudEdge** in **Settings → Dashboards → Add dashboard**. It has the live video, the PTZ arrows, battery, connection and motion detection, in English, Italian and German. If it is not listed after the update, reload the page twice.
 - Cameras have a `device_id` attribute, for the actions that need it when names repeat.
 - Follow a live view while it opens with the new **Live view** sensor of each camera, also translated. The README has an example card with the live video, its progress and the PTZ arrows.

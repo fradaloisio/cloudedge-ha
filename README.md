@@ -115,9 +115,10 @@ browser first shows the copy of the page it had saved.
 
 The first page shows every camera with its battery, connection and motion
 detection, without waking any of them. Select a picture to open that camera's
-live video: a camera with a motor also has arrows, a tap for a small step and
-a long press for a longer move. An open video keeps a battery camera awake
-(see [Battery cameras](#battery-cameras)).
+live video. Under a camera with a motor, **Watch and move** opens it too: the
+video has four arrows, a tap for a small step and a long press for a longer
+move. An open video keeps a battery camera awake (see
+[Battery cameras](#battery-cameras)).
 
 New cameras appear by themselves. The dashboard is in English, Italian and
 German. To change its cards, edit it and select **Take control**: it becomes a
@@ -159,10 +160,8 @@ a positive integer and is experimental. The portion format has not been
 verified on hardware. Direct commands are sent once. If a request times out,
 check the device before repeating it.
 
-To move a pan/tilt camera from a dashboard, enable its four **PTZ** buttons on
-the device page. They are disabled by default, and only cameras that report a
-motor have them. Each press is a small step; use `cloudedge.ptz` for longer
-moves:
+Cameras that report a motor also have four **PTZ** buttons, one for each
+direction. Each press is a small step; use `cloudedge.ptz` for longer moves:
 
 ```yaml
 action: cloudedge.ptz

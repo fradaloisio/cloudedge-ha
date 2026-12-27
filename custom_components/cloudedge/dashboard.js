@@ -4,16 +4,19 @@
 const TEXTS = {
   en: {
     cameras: "Cameras",
+    move: "Watch and move",
     description:
       "All your CloudEdge cameras: live video, battery, motion detection, and arrows to move those with a motor.",
   },
   it: {
     cameras: "Telecamere",
+    move: "Guarda e muovi",
     description:
       "Tutte le tue telecamere CloudEdge: diretta, batteria, rilevamento del movimento e frecce per muovere quelle motorizzate.",
   },
   de: {
     cameras: "Kameras",
+    move: "Ansehen und bewegen",
     description:
       "Alle CloudEdge-Kameras: Live-Ansicht, Akku, Bewegungserkennung und Pfeile zum Bewegen der Kameras mit Motor.",
   },
@@ -114,7 +117,7 @@ class CloudEdgeDashboard extends HTMLElement {
 
   static async generate(_config, hass) {
     // The full registry: a camera has a motor if it has the PTZ buttons,
-    // which are disabled by default.
+    // even when they are disabled.
     const registry = await hass.callWS({ type: "config/entity_registry/list" });
     const entries = new Map(
       registry.filter((entry) => entry.platform === "cloudedge").map((entry) => [entry.unique_id, entry])
@@ -168,6 +171,17 @@ class CloudEdgeDashboard extends HTMLElement {
                 aspect_ratio: "16x9",
                 tap_action: { action: "navigate", navigation_path: camera.path },
               },
+              ...(camera.motor
+                ? [
+                    {
+                      type: "shortcut",
+                      label: texts(hass).move,
+                      icon: "mdi:arrow-all",
+                      tap_action: { action: "navigate", navigation_path: camera.path },
+                      grid_options: { columns: 12 },
+                    },
+                  ]
+                : []),
               ...tile(camera.battery, "sensor.entity_component.battery", 6),
               ...tile(camera.connection, "binary_sensor.entity_component.connectivity", camera.battery ? 6 : 12),
               ...tile(camera.motion, "camera.entity_component._.state_attributes.motion_detection", 12),

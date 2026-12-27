@@ -152,7 +152,6 @@ class CloudEdgePtzButton(CloudEdgeEntityMixin, CoordinatorEntity, ButtonEntity):
     """Button entity that nudges a pan/tilt camera in one direction."""
 
     _attr_has_entity_name = True
-    _attr_entity_registry_enabled_default = False
 
     def __init__(
         self,
