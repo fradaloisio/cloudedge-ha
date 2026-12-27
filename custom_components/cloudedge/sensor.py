@@ -475,6 +475,7 @@ class CloudEdgeConnectionStatusSensor(CloudEdgeBaseSensor):
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = _CONNECTION_STATUS_OPTIONS
+    _attr_translation_key = "connection_status"
     _attr_entity_registry_enabled_default = True
 
     def __init__(

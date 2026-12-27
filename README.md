@@ -19,6 +19,7 @@ If you find this library useful, consider supporting its development! Your contr
 - 🔧 **Device Control**: Switch entities for lights, motion detection, LED status, and notifications
 - � **Complete Parameter Access**: All device parameters exposed as entities (disabled by default)
 - �🔄 **Auto-refresh**: Configurable refresh intervals to keep device status current
+- 🖥️ **Camera Dashboard**: Ready-made, with live video and arrows for pan/tilt cameras
 - 🏠 **Multi-home Support**: Supports devices across multiple homes/locations
 
 ## Important note about CloudEdge sessions
@@ -101,6 +102,23 @@ integration.
 | Battery cameras: keep streaming while someone is watching | On | Off lets the camera end each live window on its own after about 2 minutes; the picture then freezes for up to a minute while the next window opens. |
 | Camera audio in live streams | On | Off gives a video-only stream, for example if playback stalls. |
 
+## Camera dashboard
+
+The integration comes with a dashboard for all your cameras. To add it:
+
+1. Open **Settings → Dashboards** and select **Add dashboard**.
+2. Choose **CloudEdge** under **Community dashboards**, then **Create**.
+
+The first page shows every camera with its battery, connection and motion
+detection, without waking any of them. Select a picture to open that camera's
+live video: a camera with a motor also has arrows, a tap for a small step and
+a long press for a longer move. An open video keeps a battery camera awake
+(see [Battery cameras](#battery-cameras)).
+
+New cameras appear by themselves. The dashboard is in English, Italian and
+German. To change its cards, edit it and select **Take control**: it becomes a
+normal dashboard, which no longer follows your cameras.
+
 ## Actions and events
 
 | Action | What it does |
@@ -150,24 +168,19 @@ data:
   duration: 0.5
 ```
 
-To watch and move a camera on the same card, add a **Manual** card to a
-dashboard. Replace the two entities and the device name with yours. While the
-video is opening, a text over the picture says what is happening:
+The [camera dashboard](#camera-dashboard) has arrows over the live video. To
+get them in a dashboard of your own, add a **Manual** card and replace the two
+entities and the device name with yours. While the video is opening,
+`custom:cloudedge-live-view` says over the picture what is happening:
 
 ```yaml
 type: picture-elements
 camera_image: camera.front_door_front_door
 camera_view: live
 elements:
-  - type: conditional
-    conditions:
-      - condition: state
-        entity: sensor.front_door_live_view
-        state_not: [idle, streaming]
-    elements:
-      - type: state-label
-        entity: sensor.front_door_live_view
-        style: {top: 50%, left: 50%, color: white, background: "#212121", border-radius: 18px}
+  - type: custom:cloudedge-live-view
+    entity: sensor.front_door_live_view
+    style: {top: 50%, left: 50%}
   - type: icon
     icon: mdi:arrow-up-bold
     style: {top: 12%, left: 50%, color: white, background: "#212121", border-radius: 50%, padding: 10px, line-height: 0}

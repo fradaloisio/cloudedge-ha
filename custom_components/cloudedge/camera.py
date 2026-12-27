@@ -274,6 +274,7 @@ class CloudEdgeCamera(
 
         attributes = {
             "serial_number": self._serial_number,
+            "device_id": device_data.get("device_id"),
             "device_type": device_data.get("type"),
             "last_seen": device_data.get("last_seen"),
         }

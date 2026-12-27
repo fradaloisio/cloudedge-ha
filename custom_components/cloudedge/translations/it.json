@@ -37,6 +37,9 @@
       "already_configured": "L'account è già configurato",
       "reauth_successful": "La riautenticazione è stata completata con successo",
       "unknown": "Errore imprevisto"
+    },
+    "create_entry": {
+      "default": "Per una plancia con tutte le tue telecamere, apri [Impostazioni → Plance](/config/lovelace/dashboards), seleziona **Aggiungi plancia** e scegli **CloudEdge**."
     }
   },
   "options": {
@@ -127,6 +130,14 @@
       }
     },
     "sensor": {
+      "connection_status": {
+        "state": {
+          "online": "Online",
+          "dormancy": "A riposo",
+          "offline": "Offline",
+          "unknown": "Sconosciuto"
+        }
+      },
       "live_view": {
         "name": "Diretta",
         "state": {

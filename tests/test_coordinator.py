@@ -2,6 +2,7 @@
 
 import asyncio
 import io
+import os
 import threading
 import time
 from unittest.mock import AsyncMock, Mock, call, patch
@@ -13,7 +14,7 @@ pytest.importorskip("homeassistant")
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import UpdateFailed
-from custom_components.cloudedge import CloudEdgeCoordinator, async_unload_entry
+from custom_components.cloudedge import CloudEdgeCoordinator, async_setup, async_unload_entry
 from custom_components.cloudedge.const import DOMAIN
 
 
@@ -937,5 +938,18 @@ def test_coordinator_client_does_not_ping_cameras(tmp_path):
         assert client_type.call_count == 2
         for created in client_type.call_args_list:
             assert created.kwargs["enable_network_ping"] is False
+
+    asyncio.run(run())
+
+
+def test_setup_offers_the_dashboard(tmp_path):
+    async def run():
+        hass = HomeAssistant(str(tmp_path))
+        hass.http = Mock(async_register_static_paths=AsyncMock())
+        with patch("custom_components.cloudedge.add_extra_js_url") as add_url:
+            assert await async_setup(hass, {})
+        ((file,),) = hass.http.async_register_static_paths.call_args.args
+        assert os.path.isfile(file.path)
+        assert add_url.call_args.args[1].startswith(file.url_path)
 
     asyncio.run(run())

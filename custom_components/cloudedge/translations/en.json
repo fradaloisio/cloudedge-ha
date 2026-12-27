@@ -37,6 +37,9 @@
       "already_configured": "Account is already configured",
       "reauth_successful": "Re-authentication was successful",
       "unknown": "Unexpected error occurred"
+    },
+    "create_entry": {
+      "default": "For a dashboard with all your cameras, open [Settings → Dashboards](/config/lovelace/dashboards), select **Add dashboard** and choose **CloudEdge**."
     }
   },
   "options": {
@@ -127,6 +130,14 @@
       }
     },
     "sensor": {
+      "connection_status": {
+        "state": {
+          "online": "Online",
+          "dormancy": "Asleep",
+          "offline": "Offline",
+          "unknown": "Unknown"
+        }
+      },
       "live_view": {
         "name": "Live view",
         "state": {
