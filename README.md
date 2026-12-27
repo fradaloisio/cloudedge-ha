@@ -107,7 +107,11 @@ integration.
 The integration comes with a dashboard for all your cameras. To add it:
 
 1. Open **Settings → Dashboards** and select **Add dashboard**.
-2. Choose **CloudEdge** under **Community dashboards**, then **Create**.
+2. Search for **CloudEdge**, or find it at the bottom under **Community
+   dashboards**, and select it. Then select **Create**.
+
+If CloudEdge is not listed, reload that page twice: after an update the
+browser first shows the copy of the page it had saved.
 
 The first page shows every camera with its battery, connection and motion
 detection, without waking any of them. Select a picture to open that camera's
