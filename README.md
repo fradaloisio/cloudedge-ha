@@ -17,8 +17,9 @@ If you find this library useful, consider supporting its development! Your contr
 - 📡 **Live Streaming**: Experimental P2P live stream support for supported cameras
 - 📊 **Sensor Monitoring**: Battery levels, WiFi strength, motion sensitivity, and more
 - 🔧 **Device Control**: Switch entities for lights, motion detection, LED status, and notifications
-- � **Complete Parameter Access**: All device parameters exposed as entities (disabled by default)
-- �🔄 **Auto-refresh**: Configurable refresh intervals to keep device status current
+- 🔍 **Complete Parameter Access**: All device parameters exposed as entities (disabled by default)
+- 🔄 **Auto-refresh**: Configurable refresh intervals to keep device status current
+- 🖥️ **Camera Dashboard**: Ready-made, with snapshots, live video and arrows for pan/tilt cameras
 - 🏠 **Multi-home Support**: Supports devices across multiple homes/locations
 
 ## Important note about CloudEdge sessions
@@ -71,6 +72,7 @@ a warning when it detects this setup.
 
 After the restart, go to **Settings → Devices & services → Add integration**,
 search for **CloudEdge** and enter the account's email, password and country.
+Then add the [camera dashboard](#camera-dashboard), which shows all your cameras.
 
 ### Which app should I select?
 
@@ -100,6 +102,88 @@ integration.
 | Battery cameras: maximum live view time | 10 minutes | A battery camera's live view stops after this time and the camera rests (see [Battery cameras](#battery-cameras)). `0` removes the limit. |
 | Battery cameras: keep streaming while someone is watching | On | Off lets the camera end each live window on its own after about 2 minutes; the picture then freezes for up to a minute while the next window opens. |
 | Camera audio in live streams | On | Off gives a video-only stream, for example if playback stalls. |
+
+## Camera dashboard
+
+The integration comes with a dashboard for all your cameras, in English,
+Italian and German:
+
+![The dashboard with three cameras](images/dashboard.png)
+
+To add it:
+
+1. Open **Settings → Dashboards** and select **Add dashboard**.
+2. Search for **CloudEdge**, or find it at the bottom under **Community
+   dashboards**, and select it. Then select **Create**.
+
+If CloudEdge is not listed, reload that page twice: after an update the
+browser first shows the copy of the page it had saved.
+
+To make it the first page of Home Assistant for all users, select **Set as
+default** in its menu in **Settings → Dashboards**.
+
+Opening the page does not wake any camera. From there:
+
+| Select | What happens |
+| --- | --- |
+| A picture, or **Watch and move** | The live video opens. With a motor, it has four arrows: a tap is a small step, a long press a longer move. |
+| **Take snapshot** | The camera wakes for a few seconds. Its picture is replaced and its data, such as the battery level, is read again. |
+| **Refresh data** | The data is read again from the cloud, without waking the camera. |
+| **Update all cameras** | Every camera takes a snapshot, as with **Take snapshot**. Shown with more than one camera. |
+
+![The live video of a camera with a motor, with four arrows](images/live-view.png)
+
+An open video keeps a battery camera awake (see
+[Battery cameras](#battery-cameras)).
+
+Cameras you add later appear by themselves. To change the cards, edit the
+dashboard and select **Take control**: it becomes a normal dashboard, which no
+longer follows your cameras.
+
+### In a dashboard of your own
+
+To have the live video with the arrows in another dashboard, add a **Manual**
+card and replace the two entities and the device name with yours. While the
+video is opening, `custom:cloudedge-live-view` says over the picture what is
+happening:
+
+```yaml
+type: picture-elements
+camera_image: camera.front_door_front_door
+camera_view: live
+elements:
+  - type: custom:cloudedge-live-view
+    entity: sensor.front_door_live_view
+    style: {top: 50%, left: 50%}
+  - type: icon
+    icon: mdi:arrow-up-bold
+    style: {top: 12%, left: 50%, color: white, background: black, border-radius: 50%, padding: 10px, line-height: 0}
+    tap_action:
+      action: perform-action
+      perform_action: cloudedge.ptz
+      data: {device_name: Front Door, direction: up}
+  - type: icon
+    icon: mdi:arrow-down-bold
+    style: {top: 88%, left: 50%, color: white, background: black, border-radius: 50%, padding: 10px, line-height: 0}
+    tap_action:
+      action: perform-action
+      perform_action: cloudedge.ptz
+      data: {device_name: Front Door, direction: down}
+  - type: icon
+    icon: mdi:arrow-left-bold
+    style: {top: 50%, left: 8%, color: white, background: black, border-radius: 50%, padding: 10px, line-height: 0}
+    tap_action:
+      action: perform-action
+      perform_action: cloudedge.ptz
+      data: {device_name: Front Door, direction: left}
+  - type: icon
+    icon: mdi:arrow-right-bold
+    style: {top: 50%, left: 92%, color: white, background: black, border-radius: 50%, padding: 10px, line-height: 0}
+    tap_action:
+      action: perform-action
+      perform_action: cloudedge.ptz
+      data: {device_name: Front Door, direction: right}
+```
 
 ## Actions and events
 
@@ -137,10 +221,8 @@ a positive integer and is experimental. The portion format has not been
 verified on hardware. Direct commands are sent once. If a request times out,
 check the device before repeating it.
 
-To move a pan/tilt camera from a dashboard, enable its four **PTZ** buttons on
-the device page. They are disabled by default, and only cameras that report a
-motor have them. Each press is a small step; use `cloudedge.ptz` for longer
-moves:
+Cameras that report a motor also have four **PTZ** buttons, one for each
+direction. Each press is a small step; use `cloudedge.ptz` for longer moves:
 
 ```yaml
 action: cloudedge.ptz
@@ -150,53 +232,8 @@ data:
   duration: 0.5
 ```
 
-To watch and move a camera on the same card, add a **Manual** card to a
-dashboard. Replace the two entities and the device name with yours. While the
-video is opening, a text over the picture says what is happening:
-
-```yaml
-type: picture-elements
-camera_image: camera.front_door_front_door
-camera_view: live
-elements:
-  - type: conditional
-    conditions:
-      - condition: state
-        entity: sensor.front_door_live_view
-        state_not: [idle, streaming]
-    elements:
-      - type: state-label
-        entity: sensor.front_door_live_view
-        style: {top: 50%, left: 50%, color: white, background: "#212121", border-radius: 18px}
-  - type: icon
-    icon: mdi:arrow-up-bold
-    style: {top: 12%, left: 50%, color: white, background: "#212121", border-radius: 50%, padding: 10px, line-height: 0}
-    tap_action:
-      action: perform-action
-      perform_action: cloudedge.ptz
-      data: {device_name: Front Door, direction: up}
-  - type: icon
-    icon: mdi:arrow-down-bold
-    style: {top: 88%, left: 50%, color: white, background: "#212121", border-radius: 50%, padding: 10px, line-height: 0}
-    tap_action:
-      action: perform-action
-      perform_action: cloudedge.ptz
-      data: {device_name: Front Door, direction: down}
-  - type: icon
-    icon: mdi:arrow-left-bold
-    style: {top: 50%, left: 8%, color: white, background: "#212121", border-radius: 50%, padding: 10px, line-height: 0}
-    tap_action:
-      action: perform-action
-      perform_action: cloudedge.ptz
-      data: {device_name: Front Door, direction: left}
-  - type: icon
-    icon: mdi:arrow-right-bold
-    style: {top: 50%, left: 92%, color: white, background: "#212121", border-radius: 50%, padding: 10px, line-height: 0}
-    tap_action:
-      action: perform-action
-      perform_action: cloudedge.ptz
-      data: {device_name: Front Door, direction: right}
-```
+To move a camera while you watch it, use the arrows of the
+[camera dashboard](#camera-dashboard).
 
 Every push event from a camera (motion, person, visitor, package and the other
 alarm types) also fires a `cloudedge_event` event with `device_id`, `serial_number`,
@@ -446,8 +483,14 @@ The password is stored in the config entry, like the account password.
   humidity and history are unchanged.
 - The **Last alarm** image entity holds the most recent valid JPEG in memory
   until reload or restart. The camera preview waits up to three seconds for
-  a pending alarm photo and uses it for up to an hour when idle. Without a
-  photo the camera may show the product icon.
+  a pending alarm photo and uses it for up to an hour when idle. Then it shows
+  the last snapshot again or, without one, the product icon.
+- The **Take snapshot** button of each camera replaces the camera preview with
+  a new picture, until a later alarm, reload or restart. During a live view
+  the picture comes from that stream. Otherwise the camera wakes only for the
+  picture, taken at its `SD` resolution to save battery. The button then reads
+  the camera's parameters again. To save a file in an automation, press the
+  button and then use the `camera.snapshot` action.
 - The `Connection Status` sensor follows the CloudEdge cloud status: a
   sleeping battery camera reads `dormancy`. Earlier versions showed `offline`
   for sleeping cameras from the second refresh on, so automations triggered by
@@ -462,8 +505,9 @@ The password is stored in the config entry, like the account password.
 - While a live view is streaming, the camera's still image (dashboard cards,
   notifications through `/api/camera_proxy`) is the current live frame.
   While connecting, the camera shows an animated loading indicator. If it
-  cannot render the indicator, it falls back to the last alarm snapshot or
-  product picture. Requesting a still never starts a stream or wakes a sleeping camera.
+  cannot render the indicator, it falls back to the last snapshot, alarm
+  photo or product picture. Requesting a still never starts a stream or wakes
+  a sleeping camera.
 - Camera attributes such as `battery_percent`, `wifi_strength` and
   `motion_det_enable` are now published; earlier versions never showed them.
 - The `cloudedge_device_info` event of `cloudedge.get_device_info` now
@@ -535,6 +579,7 @@ In a typical setup you will use:
 - `binary_sensor.*_motion` entities as triggers
 - `image.*` entities to attach the last alarm photo to a notification
 - `switch.*_motion_detection` entities to enable or disable motion detection
+- `button.*_take_snapshot` entities to wake a camera and update its picture and data
 
 Replace the example entity IDs and notification service below with your own names from Developer Tools.
 
@@ -615,8 +660,7 @@ automation:
 
 This integration is currently in **beta**. While it provides an interface for interacting with CloudEdge cameras, there are some known and unknown issues that will be addressed in future versions:
 
-- **Status Reliability**: The API always shows the camera as online, which may not reflect the actual status.
-- **Refresh Reliability**: The API refreshes only after some time when the CloudEdge app is not opened on the phone. This does not impact device control.
+- **Data of sleeping cameras**: The cloud keeps what a sleeping camera last sent, so its battery level and other readings can be old. **Take snapshot** wakes the camera and reads them again. This does not impact device control.
 - **Streaming support**: Live streaming is experimental. It depends on CloudEdge P2P behavior and may be less smooth than the official mobile app on some accounts or regions.
 
 We appreciate your understanding and welcome feedback to improve the integration.

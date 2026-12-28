@@ -37,6 +37,9 @@
       "already_configured": "L'account è già configurato",
       "reauth_successful": "La riautenticazione è stata completata con successo",
       "unknown": "Errore imprevisto"
+    },
+    "create_entry": {
+      "default": "Per una plancia con tutte le tue telecamere, apri [Impostazioni → Plance](/config/lovelace/dashboards), seleziona **Aggiungi plancia** e scegli **CloudEdge**."
     }
   },
   "options": {
@@ -108,6 +111,9 @@
   },
   "entity": {
     "button": {
+      "snapshot": {
+        "name": "Scatta foto"
+      },
       "ptz_up": {
         "name": "PTZ su"
       },
@@ -127,6 +133,14 @@
       }
     },
     "sensor": {
+      "connection_status": {
+        "state": {
+          "online": "Online",
+          "dormancy": "A riposo",
+          "offline": "Offline",
+          "unknown": "Sconosciuto"
+        }
+      },
       "live_view": {
         "name": "Diretta",
         "state": {
@@ -196,6 +210,11 @@
           "description": "Per quanto tempo gira il motore. Da un estremo all'altro impiega circa 4 secondi."
         }
       }
+    }
+  },
+  "exceptions": {
+    "no_snapshot": {
+      "message": "{camera} non ha inviato il video, quindi non c'è una nuova foto. Riprova tra un minuto."
     }
   }
 }

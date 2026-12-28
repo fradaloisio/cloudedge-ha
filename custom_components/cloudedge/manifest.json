@@ -4,7 +4,7 @@
   "version": "1.9.0",
   "documentation": "https://github.com/fradaloisio/cloudedge-ha",
   "issue_tracker": "https://github.com/fradaloisio/cloudedge-ha/issues",
-  "dependencies": ["repairs", "stream"],
+  "dependencies": ["frontend", "http", "repairs", "stream"],
   "codeowners": ["@fradaloisio"],
   "loggers": ["cloudedge", "pycloudedge"],
   "requirements": [

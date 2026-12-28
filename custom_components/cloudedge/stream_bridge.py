@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import errno
 import inspect
+import io
 import logging
 import os
 import queue
@@ -24,9 +25,12 @@ import subprocess
 import tempfile
 import threading
 import time
+from concurrent.futures import CancelledError, Future
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 from urllib.parse import urlparse
+
+import av
 
 from .entity import is_battery_device
 from .stream_profile_policy import (
@@ -43,6 +47,8 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 _IDLE_TIMEOUT = 45.0
+# A sleeping battery camera takes 8-20 s to wake up, connect and send video.
+_SNAPSHOT_TIMEOUT = 45.0
 # A full reconnect is now a last resort after pycloudedge has attempted an
 # in-session STOP/START recovery. Cameras can rate-limit immediate
 # re-establishment, so keep a short device cooldown between sessions.
@@ -386,6 +392,10 @@ class CloudEdgeStreamBridge:
         self._sd_video_id: int | None = None
         self._available_video_ids: tuple[int, ...] = ()
         self._profile_changed = threading.Event()
+        # Snapshots waiting for a keyframe (codec, access unit), and whether
+        # the session runs for them alone: then on the SD stream.
+        self._snapshot_requests: list[Future[tuple[str, bytes]]] = []
+        self._snapshot_only = False
         self._auto_degraded_windows = 0
         self._auto_substream_failures = 0
 
@@ -483,6 +493,11 @@ class CloudEdgeStreamBridge:
         """Return the requested stream profile."""
         return self._stream_profile
 
+    @property
+    def _open_video_id(self) -> int | None:
+        """Return the camera stream in use, or the last one of a live view."""
+        return self._sd_video_id if self._snapshot_only else self._active_video_id
+
     def set_stream_profile(self, profile: str) -> None:
         """Select the stream profile and restart only the active P2P attempt."""
         profile = normalize_stream_profile(profile)
@@ -498,16 +513,20 @@ class CloudEdgeStreamBridge:
             self._failure_cooldown_until = 0.0
             self._live_limit_until = 0.0
             self._live_limit_hits = 0
-            self._profile_changed.set()
-            self._bridge_stopped_attempt = self._attempt_generation
-            self._attempt_generation += 1
-            streamer = self._p2p_streamer
-            if streamer is not None:
-                try:
-                    streamer.request_stop()
-                except Exception:
-                    pass
+            self._reopen_stream_locked()
         self._coordinator.notify_stream_state_changed()
+
+    def _reopen_stream_locked(self) -> None:
+        """Restart only the active P2P attempt, on the stream now wanted."""
+        self._profile_changed.set()
+        self._bridge_stopped_attempt = self._attempt_generation
+        self._attempt_generation += 1
+        streamer = self._p2p_streamer
+        if streamer is not None:
+            try:
+                streamer.request_stop()
+            except Exception:
+                pass
 
     def _audio_state(self, now: float) -> str:
         """Classify recent samples with the metrics lock held."""
@@ -539,12 +558,10 @@ class CloudEdgeStreamBridge:
                 state = "idle"  # the pause expired or a profile change reset it
             elif state == "worker_exit" and self._consecutive_stream_failures:
                 state = "no_video"  # the camera ended the view without any
-            if self._active_video_id is None:
+            video_id = self._open_video_id
+            if video_id is None:
                 active_profile = None  # no stream opened for this profile yet
-            elif (
-                self._active_video_id == self._sd_video_id
-                and self._sd_video_id != self._hd_video_id
-            ):
+            elif video_id == self._sd_video_id and video_id != self._hd_video_id:
                 active_profile = STREAM_PROFILE_SUBSTREAM
             else:
                 active_profile = STREAM_PROFILE_MAIN
@@ -552,7 +569,7 @@ class CloudEdgeStreamBridge:
             return {
                 "stream_profile": self._stream_profile,
                 "stream_profile_active": active_profile,
-                "stream_video_id": self._active_video_id,
+                "stream_video_id": video_id,
                 "stream_main_video_id": self._hd_video_id,
                 "stream_substream_video_id": self._sd_video_id,
                 "stream_available_video_ids": list(self._available_video_ids),
@@ -590,6 +607,31 @@ class CloudEdgeStreamBridge:
             if not already_up and not self._start_stream_server():
                 return None
         return self.stream_source
+
+    def take_snapshot(self) -> bytes | None:
+        """Return a JPEG of what the camera sees now, None without video.
+
+        Blocking. It is the next keyframe of a live view in progress. Without
+        one the camera wakes only for this, on its SD stream, and sleeps again
+        at once instead of after the idle time.
+        """
+        request: Future[tuple[str, bytes]] = Future()
+        try:
+            if not self._ensure_pipeline_started(request):
+                return None
+            codec, keyframe = request.result(_SNAPSHOT_TIMEOUT)
+            decoder = av.CodecContext.create(codec, "r")
+            frame = (decoder.decode(av.Packet(keyframe)) + decoder.decode(None))[0]
+        except (CancelledError, TimeoutError, IndexError, av.FFmpegError) as err:
+            _LOGGER.debug("No snapshot of %s: %r", self._serial_number, err)
+            return None
+        finally:
+            with self._lock:
+                if request in self._snapshot_requests:
+                    self._snapshot_requests.remove(request)
+        picture = io.BytesIO()
+        frame.to_image().save(picture, "JPEG")
+        return picture.getvalue()
 
     def _kick_prewake(self) -> None:
         if self._running:
@@ -671,6 +713,10 @@ class CloudEdgeStreamBridge:
 
         self._last_stop_reason = reason
         self._running = False
+        self._snapshot_only = False
+        for request in self._snapshot_requests:
+            request.cancel()
+        self._snapshot_requests.clear()
         # The worker of this session may outlive it: lend nothing until the
         # next session logs in.
         self._p2p_logged_in_streamer = None
@@ -872,12 +918,24 @@ class CloudEdgeStreamBridge:
         client.sendall(_STREAM_RESPONSE_NOT_FOUND)
         return None
 
-    def _ensure_pipeline_started(self) -> bool:
-        """Start ffmpeg and the P2P worker on the first real stream consumer."""
+    def _ensure_pipeline_started(
+        self, snapshot: Future[tuple[str, bytes]] | None = None
+    ) -> bool:
+        """Start ffmpeg and the P2P worker on the first real stream consumer.
+
+        That is a client of the local source, or a snapshot request.
+        """
         with self._lock:
+            if snapshot is not None:
+                self._snapshot_requests.append(snapshot)
             if self._running:
+                if self._snapshot_only and snapshot is None:
+                    # Someone starts watching: with the selected profile.
+                    self._snapshot_only = False
+                    if self._active_video_id != self._sd_video_id:
+                        self._reopen_stream_locked()
                 return True
-            if self._stream_server is None:
+            if self._stream_server is None and snapshot is None:
                 return False
 
             cooldown_remaining = self._failure_cooldown_until - time.monotonic()
@@ -915,6 +973,7 @@ class CloudEdgeStreamBridge:
             # secret URL, which proves there is a real consumer for this camera.
             self._kick_prewake()
             self._running = True
+            self._snapshot_only = snapshot is not None
             self._session_generation += 1
             gen = self._session_generation
             self._got_keyframe = False
@@ -1682,7 +1741,7 @@ class CloudEdgeStreamBridge:
             selected = self._active_video_id
 
         self._active_video_id = selected
-        return selected
+        return self._open_video_id
 
     def _stream_worker(self, gen: int) -> None:
         consecutive_failures = 0
@@ -1777,6 +1836,7 @@ class CloudEdgeStreamBridge:
                         if (
                             video_id == self._substream_video_id
                             and self._substream_video_id != self._main_video_id
+                            and not self._snapshot_only
                         ):
                             self._pacer_fps = _SUBSTREAM_INITIAL_FPS
                 self._coordinator.notify_stream_state_changed()
@@ -1833,6 +1893,9 @@ class CloudEdgeStreamBridge:
                         # Every decoder entry point is self-contained, including
                         # separately delivered parameter sets and reconnects.
                         frame_data = parameter_sets + b"".join(slices)
+                        for request in self._snapshot_requests:
+                            request.set_result((codec, frame_data))
+                        self._snapshot_requests.clear()
                     if not self._got_keyframe:
                         if self._muxer_quick_exits >= _MUXER_QUICK_EXITS:
                             return  # FFmpeg cannot run: see _video_keepalive
@@ -2016,15 +2079,16 @@ class CloudEdgeStreamBridge:
                     if first_frame_at and last_frame_at > first_frame_at
                     else 0.0
                 )
-                self._record_stream_attempt(
-                    video_id=video_id,
-                    frames=attempt_frames,
-                    total_bytes=attempt_bytes,
-                    duration=attempt_duration,
-                    media_duration=media_duration,
-                    max_frame_gap=max_frame_gap,
-                    logged_in=attempt_logged_in,
-                )
+                if not self._snapshot_only:  # its few frames say nothing about a view
+                    self._record_stream_attempt(
+                        video_id=video_id,
+                        frames=attempt_frames,
+                        total_bytes=attempt_bytes,
+                        duration=attempt_duration,
+                        media_duration=media_duration,
+                        max_frame_gap=max_frame_gap,
+                        logged_in=attempt_logged_in,
+                    )
                 self._coordinator.notify_stream_state_changed()
 
                 if attempt_frames:
@@ -2185,14 +2249,16 @@ class CloudEdgeStreamBridge:
         if not self._running:
             return False
         now = time.monotonic()
-        if self.client_count:
+        if self.client_count or self._snapshot_requests:
             return True
+        if self._snapshot_only:
+            return False
         return (now - max(self._last_request_time, self._last_client_time)) < _IDLE_TIMEOUT
 
     def _wait_for_stream_consumer(self, gen: int) -> bool:
         """Allow only a format restart a short reconnect window."""
         while self._running and gen == self._session_generation:
-            if self.client_count:
+            if self.client_count or self._snapshot_requests:
                 return True
             if time.monotonic() >= self._source_restart_until:
                 return False

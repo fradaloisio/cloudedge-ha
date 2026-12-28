@@ -5,7 +5,6 @@ Provides button entities for CloudEdge devices to trigger actions like parameter
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
 from typing import Any, Dict, TYPE_CHECKING
 
 from homeassistant.components.button import ButtonEntity
@@ -36,7 +35,10 @@ async def async_setup_entry(
         buttons: list[ButtonEntity] = []
         for device_sn, device_data in (coordinator.data or {}).items():
             buttons.append(CloudEdgeRefreshButton(coordinator, device_sn, device_data))
-            if is_camera_device(device_data) and ptz_codes(device_data):
+            if not is_camera_device(device_data):
+                continue
+            buttons.append(CloudEdgeSnapshotButton(coordinator, device_sn, device_data, "snapshot"))
+            if ptz_codes(device_data):
                 buttons.extend(
                     CloudEdgePtzButton(coordinator, device_sn, device_data, direction)
                     for direction in PTZ_DIRECTIONS
@@ -81,7 +83,6 @@ class CloudEdgeRefreshButton(
         self._serial_number = device_sn
         self._device_info = device_data
         self._device_name = device_data.get("name", "Unknown Device")
-        self._last_refresh = None
 
         self._attr_name = "Refresh Parameters"
         self._attr_unique_id = f"{device_sn}_refresh_parameters"
@@ -91,8 +92,8 @@ class CloudEdgeRefreshButton(
         """Return additional state attributes."""
         attrs = {}
 
-        if self._last_refresh:
-            attrs["last_refresh"] = self._last_refresh.isoformat()
+        if refreshed_at := self.coordinator.refreshed_at.get(self._serial_number):
+            attrs["last_refresh"] = refreshed_at.isoformat()
 
         # Add device info
         attrs["device_name"] = self._device_name
@@ -125,9 +126,6 @@ class CloudEdgeRefreshButton(
         _LOGGER.info("Refreshing parameters for device: %s", self._device_name)
 
         try:
-            # Update refresh timestamp
-            self._last_refresh = datetime.now(timezone.utc)
-
             success = await self.coordinator.async_refresh_device_config(
                 self._device_name, serial_number=self._serial_number
             )
@@ -135,24 +133,49 @@ class CloudEdgeRefreshButton(
                 raise HomeAssistantError("Failed to refresh device parameters")
 
             _LOGGER.info(f"Successfully triggered parameter refresh for {self._device_name}")
-            
-            # Update the entity state to reflect the new attributes
-            self.async_write_ha_state()
-                
+
         except Exception as e:
-            # Reset timestamp on error so user knows the refresh failed
-            self._last_refresh = None
-            self.async_write_ha_state()
             raise HomeAssistantError(
                 f"Error refreshing parameters for {self._device_name}: {e}"
             ) from e
 
 
-class CloudEdgePtzButton(CloudEdgeEntityMixin, CoordinatorEntity, ButtonEntity):
-    """Button entity that nudges a pan/tilt camera in one direction."""
+class CloudEdgeCameraButton(CloudEdgeEntityMixin, CoordinatorEntity, ButtonEntity):
+    """Base of the buttons that make a camera do something."""
 
     _attr_has_entity_name = True
-    _attr_entity_registry_enabled_default = False
+
+    def __init__(
+        self, coordinator, device_sn: str, device_data: Dict[str, Any], key: str
+    ) -> None:
+        """Initialize the button named by the translation ``key``."""
+        super().__init__(coordinator)
+        self._serial_number = device_sn
+        self._device_info = device_data
+        self._attr_translation_key = key
+        self._attr_unique_id = f"{device_sn}_{key}"
+
+    @property
+    def available(self) -> bool:
+        """Return if entity is available."""
+        return (
+            self.coordinator.last_update_success
+            and self._serial_number in self.coordinator.data
+        )
+
+
+class CloudEdgeSnapshotButton(CloudEdgeCameraButton):
+    """Button entity that updates the camera's preview and parameters."""
+
+    _attr_icon = "mdi:camera"
+
+    async def async_press(self) -> None:
+        """Take the picture, which wakes the camera."""
+        await self.coordinator.async_take_snapshot(self._serial_number)
+
+
+class CloudEdgePtzButton(CloudEdgeCameraButton):
+    """Button entity that nudges a pan/tilt camera in one direction."""
 
     def __init__(
         self,
@@ -162,22 +185,9 @@ class CloudEdgePtzButton(CloudEdgeEntityMixin, CoordinatorEntity, ButtonEntity):
         direction: str,
     ) -> None:
         """Initialize a PTZ direction button."""
-        super().__init__(coordinator)
-        self._serial_number = device_sn
-        self._device_info = device_data
+        super().__init__(coordinator, device_sn, device_data, f"ptz_{direction}")
         self._direction = direction
-
-        self._attr_translation_key = f"ptz_{direction}"
-        self._attr_unique_id = f"{device_sn}_ptz_{direction}"
         self._attr_icon = f"mdi:arrow-{direction}-bold"
-
-    @property
-    def available(self) -> bool:
-        """Return if entity is available."""
-        return (
-            self.coordinator.last_update_success
-            and self._serial_number in self.coordinator.data
-        )
 
     async def async_press(self) -> None:
         """Move the camera by one small step."""

@@ -274,6 +274,7 @@ class CloudEdgeCamera(
 
         attributes = {
             "serial_number": self._serial_number,
+            "device_id": device_data.get("device_id"),
             "device_type": device_data.get("type"),
             "last_seen": device_data.get("last_seen"),
         }
@@ -347,19 +348,24 @@ class CloudEdgeCamera(
         super()._handle_coordinator_update()
         self._async_check_preload()
 
-    def _recent_alarm(self) -> bytes | None:
+    def _latest_picture(self) -> bytes | None:
+        """Return the last snapshot, or for a while the photo of a later alarm."""
+        taken_at, snapshot = self.coordinator.snapshots.get(
+            self._serial_number, (0, None)
+        )
         data = (self.coordinator.data or {}).get(self._serial_number, {})
-        if time.time() - data.get("last_alarm_time", 0) < ALARM_IMAGE_MAX_AGE:
-            return data.get("last_alarm_image")
-        return None
+        alarm_at = data.get("last_alarm_time", 0)
+        if alarm_at > taken_at and time.time() - alarm_at < ALARM_IMAGE_MAX_AGE:
+            return data.get("last_alarm_image") or snapshot
+        return snapshot
 
     async def async_camera_image(
         self, width: int | None = None, height: int | None = None
     ) -> bytes | None:
         """Return still image bytes served through the HA camera proxy.
 
-        Prefers the latest alarm snapshot (decrypted jpgx3) when available,
-        otherwise falls back to the device icon URL.
+        Prefers the latest picture: a snapshot taken on request or an alarm
+        photo (decrypted jpgx3). Without one it returns the device icon.
         """
         stream_state = self.coordinator.get_stream_diagnostics(
             self._serial_number
@@ -395,8 +401,8 @@ class CloudEdgeCamera(
                 return live
 
         await self.coordinator.async_wait_for_alarm_image(self._serial_number)
-        if alarm := self._recent_alarm():
-            return alarm
+        if picture := self._latest_picture():
+            return picture
 
         url = self._get_device_icon_url()
         if not url:
@@ -421,8 +427,8 @@ class CloudEdgeCamera(
                 response_type = infer_image_type(data)
                 if response_type == "image/webp" and data[8:12] != b"WEBP":
                     response_type = None
-                if alarm := self._recent_alarm():
-                    return alarm
+                if picture := self._latest_picture():
+                    return picture
                 if not response_type:
                     self._icon_failure = (url, time.monotonic() + 120)
                     return None

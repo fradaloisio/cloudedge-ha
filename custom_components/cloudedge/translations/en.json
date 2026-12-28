@@ -37,6 +37,9 @@
       "already_configured": "Account is already configured",
       "reauth_successful": "Re-authentication was successful",
       "unknown": "Unexpected error occurred"
+    },
+    "create_entry": {
+      "default": "For a dashboard with all your cameras, open [Settings → Dashboards](/config/lovelace/dashboards), select **Add dashboard** and choose **CloudEdge**."
     }
   },
   "options": {
@@ -108,6 +111,9 @@
   },
   "entity": {
     "button": {
+      "snapshot": {
+        "name": "Take snapshot"
+      },
       "ptz_up": {
         "name": "PTZ up"
       },
@@ -127,6 +133,14 @@
       }
     },
     "sensor": {
+      "connection_status": {
+        "state": {
+          "online": "Online",
+          "dormancy": "Asleep",
+          "offline": "Offline",
+          "unknown": "Unknown"
+        }
+      },
       "live_view": {
         "name": "Live view",
         "state": {
@@ -196,6 +210,11 @@
           "description": "How long the motor runs. A full pan takes about 4 seconds."
         }
       }
+    }
+  },
+  "exceptions": {
+    "no_snapshot": {
+      "message": "{camera} sent no video, so there is no new picture. Try again in a minute."
     }
   }
 }

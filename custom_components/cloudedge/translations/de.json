@@ -37,6 +37,9 @@
       "already_configured": "Das Konto ist bereits eingerichtet",
       "reauth_successful": "Die erneute Anmeldung war erfolgreich",
       "unknown": "Unerwarteter Fehler"
+    },
+    "create_entry": {
+      "default": "Für ein Dashboard mit allen Kameras [Einstellungen → Dashboards](/config/lovelace/dashboards) öffnen, **Dashboard hinzufügen** auswählen und **CloudEdge** wählen."
     }
   },
   "options": {
@@ -108,6 +111,9 @@
   },
   "entity": {
     "button": {
+      "snapshot": {
+        "name": "Foto aufnehmen"
+      },
       "ptz_up": {
         "name": "PTZ aufwärts"
       },
@@ -127,6 +133,14 @@
       }
     },
     "sensor": {
+      "connection_status": {
+        "state": {
+          "online": "Online",
+          "dormancy": "Ruhezustand",
+          "offline": "Offline",
+          "unknown": "Unbekannt"
+        }
+      },
       "live_view": {
         "name": "Live-Ansicht",
         "state": {
@@ -196,6 +210,11 @@
           "description": "Wie lange der Motor läuft. Ein voller Schwenk dauert etwa 4 Sekunden."
         }
       }
+    }
+  },
+  "exceptions": {
+    "no_snapshot": {
+      "message": "{camera} hat kein Video gesendet, daher gibt es kein neues Foto. Versuche es in einer Minute erneut."
     }
   }
 }

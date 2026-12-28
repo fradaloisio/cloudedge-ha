@@ -18,13 +18,17 @@ from collections.abc import Callable
 from concurrent.futures import Future
 from datetime import datetime, timedelta, timezone
 from functools import partial
+from pathlib import Path
 from typing import Dict, Any
 
+from homeassistant.components.frontend import add_extra_js_url
+from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP, Platform
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady, HomeAssistantError
-from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers import config_validation as cv, issue_registry as ir
+from homeassistant.helpers.typing import ConfigType
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .app_profile import profile_kwargs
@@ -49,6 +53,8 @@ from .auth_recovery import refresh_invalid_session
 
 _LOGGER = logging.getLogger(__name__)
 
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
 PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,
     Platform.BUTTON,
@@ -58,6 +64,16 @@ PLATFORMS: list[Platform] = [
     Platform.SENSOR,
     Platform.SWITCH,
 ]
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Offer the camera dashboard, once for all the accounts."""
+    url = f"/{DOMAIN}/dashboard.js"
+    path = Path(__file__).with_name("dashboard.js")
+    await hass.http.async_register_static_paths([StaticPathConfig(url, str(path), False)])
+    # With the time of the file, no browser keeps the copy of an older version.
+    add_extra_js_url(hass, f"{url}?{int(path.stat().st_mtime)}")
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -242,6 +258,10 @@ class CloudEdgeCoordinator(DataUpdateCoordinator):
         self.recordings: RecordingManager | None = None
         self._stream_source_listeners: dict[str, set[Callable[[], None]]] = {}
         self._ptz_locks: dict[str, asyncio.Lock] = {}
+        # Pictures taken on request: time and JPEG, by serial number.
+        self.snapshots: dict[str, tuple[float, bytes]] = {}
+        # When a device's parameters were last read on request.
+        self.refreshed_at: dict[str, datetime] = {}
         
         _LOGGER.info(
             "Initializing CloudEdge coordinator with %d minute refresh interval",
@@ -1186,6 +1206,7 @@ class CloudEdgeCoordinator(DataUpdateCoordinator):
                                len(processed_config), device_name)
                     
                     # Notify existing entities about the update
+                    self.refreshed_at[device_sn] = datetime.now(timezone.utc)
                     self.async_update_listeners()
                     
                     return True
@@ -1360,6 +1381,20 @@ class CloudEdgeCoordinator(DataUpdateCoordinator):
         """Return a local stream source URL for the requested device."""
         bridge = self._stream_manager.get_bridge(serial_number)
         return await self.hass.async_add_executor_job(bridge.ensure_started)
+
+    async def async_take_snapshot(self, serial_number: str) -> None:
+        """Update a camera's preview and parameters; wakes the camera."""
+        name = self.data[serial_number].get("name", serial_number)
+        bridge = self._stream_manager.get_bridge(serial_number)
+        picture = await self.hass.async_add_executor_job(bridge.take_snapshot)
+        if picture is None:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="no_snapshot",
+                translation_placeholders={"camera": name},
+            )
+        self.snapshots[serial_number] = time.time(), picture
+        await self.async_refresh_device_config(name, serial_number=serial_number)
 
     def is_device_streaming(self, serial_number: str) -> bool:
         """Return True if the bridge for the device is active."""

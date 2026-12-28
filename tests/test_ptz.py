@@ -179,7 +179,7 @@ def test_a_move_uses_the_codes_of_the_camera(tmp_path, sleep, capabilities, star
     asyncio.run(run())
 
 
-def test_buttons_are_for_cameras_with_a_motor_and_disabled_by_default(tmp_path, sleep):
+def test_buttons_are_for_cameras_with_a_motor_and_enabled_by_default(tmp_path, sleep):
     async def run():
         coordinator = ptz_coordinator(tmp_path)
         coordinator.data["sn-b"] = camera("b", "Chime", type_id=99)
@@ -191,9 +191,10 @@ def test_buttons_are_for_cameras_with_a_motor_and_disabled_by_default(tmp_path, 
         await button.async_setup_entry(hass, coordinator.config_entry, entities.extend)
         ptz = {e.unique_id: e for e in entities if "_ptz_" in e.unique_id}
         assert set(ptz) == {f"sn-a_ptz_{direction}" for direction in PTZ_DIRECTIONS}
-        assert not any(e.entity_registry_enabled_default for e in ptz.values())
+        assert all(e.entity_registry_enabled_default for e in ptz.values())
         assert {e.unique_id for e in entities} - set(ptz) == {
             "sn-a_refresh_parameters", "sn-b_refresh_parameters", "sn-c_refresh_parameters",
+            "sn-a_snapshot", "sn-c_snapshot",  # sn-b is not a camera
         }
         await ptz["sn-a_ptz_left"].async_press()
         assert coordinator.client.set_device_config.call_args_list == [START_LEFT, STOP]
