@@ -107,9 +107,39 @@
     }
   },
   "entity": {
+    "button": {
+      "ptz_up": {
+        "name": "PTZ su"
+      },
+      "ptz_down": {
+        "name": "PTZ giù"
+      },
+      "ptz_left": {
+        "name": "PTZ sinistra"
+      },
+      "ptz_right": {
+        "name": "PTZ destra"
+      }
+    },
     "image": {
       "last_alarm": {
         "name": "Ultimo allarme"
+      }
+    },
+    "sensor": {
+      "live_view": {
+        "name": "Diretta",
+        "state": {
+          "idle": "Inattiva",
+          "starting": "Avvio",
+          "waking": "Risveglio della telecamera",
+          "connecting": "Collegamento alla telecamera",
+          "reconnecting": "Nuovo collegamento alla telecamera",
+          "streaming": "In trasmissione",
+          "no_video": "Nessun video ricevuto",
+          "retry_cooldown": "Non risponde, in pausa",
+          "live_limit": "In pausa per risparmiare batteria"
+        }
       }
     }
   },
@@ -132,6 +162,40 @@
     "video_password_missing": {
       "title": "{camera} richiede la password video",
       "description": "Per {camera} è impostata una password video nell'app CloudEdge. Senza di essa la telecamera ignora Home Assistant: niente diretta e nessuna registrazione. Inseriscila nelle opzioni di CloudEdge in \"Password video di una telecamera\"."
+    }
+  },
+  "selector": {
+    "ptz_direction": {
+      "options": {
+        "up": "Su",
+        "down": "Giù",
+        "left": "Sinistra",
+        "right": "Destra"
+      }
+    }
+  },
+  "services": {
+    "ptz": {
+      "name": "Muovi la telecamera",
+      "description": "Gira per poco una telecamera motorizzata, poi la ferma. Risveglia le telecamere a batteria. Non fa nulla su una telecamera senza motore.",
+      "fields": {
+        "device_name": {
+          "name": "Nome del dispositivo",
+          "description": "Il nome esatto della telecamera. Se più telecamere hanno lo stesso nome, usa l'ID del dispositivo."
+        },
+        "device_id": {
+          "name": "ID del dispositivo",
+          "description": "L'ID CloudEdge della telecamera. Ha la precedenza sul nome."
+        },
+        "direction": {
+          "name": "Direzione",
+          "description": "Da che parte gira la telecamera."
+        },
+        "duration": {
+          "name": "Durata",
+          "description": "Per quanto tempo gira il motore. Da un estremo all'altro impiega circa 4 secondi."
+        }
+      }
     }
   }
 }

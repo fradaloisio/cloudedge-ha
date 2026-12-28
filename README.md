@@ -150,6 +150,54 @@ data:
   duration: 0.5
 ```
 
+To watch and move a camera on the same card, add a **Manual** card to a
+dashboard. Replace the two entities and the device name with yours. While the
+video is opening, a text over the picture says what is happening:
+
+```yaml
+type: picture-elements
+camera_image: camera.front_door_front_door
+camera_view: live
+elements:
+  - type: conditional
+    conditions:
+      - condition: state
+        entity: sensor.front_door_live_view
+        state_not: [idle, streaming]
+    elements:
+      - type: state-label
+        entity: sensor.front_door_live_view
+        style: {top: 50%, left: 50%, color: white, background: "#212121", border-radius: 18px}
+  - type: icon
+    icon: mdi:arrow-up-bold
+    style: {top: 12%, left: 50%, color: white, background: "#212121", border-radius: 50%, padding: 10px, line-height: 0}
+    tap_action:
+      action: perform-action
+      perform_action: cloudedge.ptz
+      data: {device_name: Front Door, direction: up}
+  - type: icon
+    icon: mdi:arrow-down-bold
+    style: {top: 88%, left: 50%, color: white, background: "#212121", border-radius: 50%, padding: 10px, line-height: 0}
+    tap_action:
+      action: perform-action
+      perform_action: cloudedge.ptz
+      data: {device_name: Front Door, direction: down}
+  - type: icon
+    icon: mdi:arrow-left-bold
+    style: {top: 50%, left: 8%, color: white, background: "#212121", border-radius: 50%, padding: 10px, line-height: 0}
+    tap_action:
+      action: perform-action
+      perform_action: cloudedge.ptz
+      data: {device_name: Front Door, direction: left}
+  - type: icon
+    icon: mdi:arrow-right-bold
+    style: {top: 50%, left: 92%, color: white, background: "#212121", border-radius: 50%, padding: 10px, line-height: 0}
+    tap_action:
+      action: perform-action
+      perform_action: cloudedge.ptz
+      data: {device_name: Front Door, direction: right}
+```
+
 Every push event from a camera (motion, person, visitor, package and the other
 alarm types) also fires a `cloudedge_event` event with `device_id`, `serial_number`,
 `device_name`, `event_type`, `event_code`, `is_motion` and
@@ -406,6 +454,11 @@ The password is stored in the config entry, like the account password.
   `offline` could fire while a camera was only asleep. The integration no
   longer pings cameras on the local network. The sensor's `stream_state`
   attribute reports live view startup separately from the cloud status.
+- The **Live view** sensor of each camera says how far its live view has got,
+  in English, Italian or German. Automations use the untranslated states:
+  `idle`, `starting`, `waking`, `connecting`, `reconnecting`, `streaming`,
+  `no_video` (the last live view ended without any), `retry_cooldown` and
+  `live_limit` (see [Live Streaming](#live-streaming) for both pauses).
 - While a live view is streaming, the camera's still image (dashboard cards,
   notifications through `/api/camera_proxy`) is the current live frame.
   While connecting, the camera shows an animated loading indicator. If it

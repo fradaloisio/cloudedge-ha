@@ -14,12 +14,26 @@ from homeassistant.components.sensor import (
 
 # Valid states for the connection status sensor
 _CONNECTION_STATUS_OPTIONS = ["online", "dormancy", "offline", "unknown"]
+# States of the live view sensor. Any other stream state is the reason that a
+# finished view leaves behind (worker_exit, idle_timeout, ...): no view is open.
+LIVE_VIEW_STATES = [
+    "idle",
+    "starting",
+    "waking",
+    "connecting",
+    "reconnecting",
+    "streaming",
+    "no_video",
+    "retry_cooldown",
+    "live_limit",
+]
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import PERCENTAGE, UnitOfTemperature
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import CloudEdgeCoordinator
@@ -29,7 +43,7 @@ from .const import (
     SENSOR_PARAMETERS,
     ENABLED_BY_DEFAULT_SENSOR_PARAMS,
 )
-from .entity import CloudEdgeEntityMixin
+from .entity import CloudEdgeEntityMixin, is_camera_device
 from cloudedge.iot_parameters import (
     IOT_PARAMETERS,
     BOOLEAN_PARAMETERS,
@@ -59,6 +73,10 @@ async def async_setup_entry(
             sensors.append(CloudEdgeConnectionStatusSensor(
                 coordinator, serial_number, device_info
             ))
+            if is_camera_device(device_info):
+                sensors.append(CloudEdgeLiveViewSensor(
+                    coordinator, serial_number, device_info
+                ))
 
             # Device secrets never become sensors.
             config = {
@@ -523,3 +541,66 @@ class CloudEdgeConnectionStatusSensor(CloudEdgeBaseSensor):
                 last_time, tz=timezone.utc
             ).isoformat()
         return attrs
+
+
+class CloudEdgeLiveViewSensor(CloudEdgeBaseSensor):
+    """Sensor that tells how far the live view of a camera has got.
+
+    The same value is an attribute of the camera, but Home Assistant only
+    translates the states of an entity on a dashboard.
+    """
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = LIVE_VIEW_STATES
+    _attr_translation_key = "live_view"
+    _attr_icon = "mdi:cctv"
+
+    def __init__(
+        self,
+        coordinator: CloudEdgeCoordinator,
+        serial_number: str,
+        device_info: dict[str, Any],
+    ) -> None:
+        """Initialize the live view sensor."""
+        super().__init__(coordinator, serial_number, device_info)
+        self._attr_unique_id = f"{DOMAIN}_{serial_number}_live_view"
+        self._pause_unsub: CALLBACK_TYPE | None = None
+
+    @property
+    def native_value(self) -> str:
+        """Return the state of the live view."""
+        state = self.coordinator.get_stream_diagnostics(self._serial_number)["stream_state"]
+        return state if state in LIVE_VIEW_STATES else "idle"
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        """Write the new state, and again when a pause ends."""
+        super()._handle_coordinator_update()
+        self._cancel_pause()
+        # The stream announces the start of a pause, not its end.
+        diagnostics = self.coordinator.get_stream_diagnostics(self._serial_number)
+        pause = max(
+            diagnostics.get("stream_retry_cooldown", 0),
+            diagnostics.get("stream_live_limit_rest", 0),
+        )
+        if pause:
+            self._pause_unsub = async_call_later(self.hass, pause + 0.5, self._pause_ended)
+
+    @callback
+    def _pause_ended(self, _now: datetime) -> None:
+        """Show that the live view can start again."""
+        self._pause_unsub = None
+        self.async_write_ha_state()
+
+    @callback
+    def _cancel_pause(self) -> None:
+        """Forget the end of the pause."""
+        if self._pause_unsub is not None:
+            self._pause_unsub()
+            self._pause_unsub = None
+
+    async def async_will_remove_from_hass(self) -> None:
+        """Cancel the pending timer on removal."""
+        self._cancel_pause()
+        await super().async_will_remove_from_hass()

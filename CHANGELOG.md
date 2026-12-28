@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-- Move pan/tilt cameras with the new `cloudedge.ptz` action or with four **PTZ** buttons, disabled by default, on each camera that reports a motor.
+- Move pan/tilt cameras with the new `cloudedge.ptz` action or with four **PTZ** buttons, disabled by default, on each camera that reports a motor. Their texts are in English, Italian and German.
+- Follow a live view while it opens with the new **Live view** sensor of each camera, also translated. The README has an example card with the live video, its progress and the PTZ arrows.
+- `stream_state` now reads `no_video` instead of `worker_exit` after a live view that ended without any video.
 
 ## 1.9.0
 

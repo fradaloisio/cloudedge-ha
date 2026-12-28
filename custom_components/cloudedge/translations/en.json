@@ -107,9 +107,39 @@
     }
   },
   "entity": {
+    "button": {
+      "ptz_up": {
+        "name": "PTZ up"
+      },
+      "ptz_down": {
+        "name": "PTZ down"
+      },
+      "ptz_left": {
+        "name": "PTZ left"
+      },
+      "ptz_right": {
+        "name": "PTZ right"
+      }
+    },
     "image": {
       "last_alarm": {
         "name": "Last alarm"
+      }
+    },
+    "sensor": {
+      "live_view": {
+        "name": "Live view",
+        "state": {
+          "idle": "Idle",
+          "starting": "Starting",
+          "waking": "Waking the camera",
+          "connecting": "Connecting to the camera",
+          "reconnecting": "Reconnecting to the camera",
+          "streaming": "Streaming",
+          "no_video": "No video received",
+          "retry_cooldown": "Not responding, paused",
+          "live_limit": "Resting to save battery"
+        }
       }
     }
   },
@@ -132,6 +162,40 @@
     "video_password_missing": {
       "title": "{camera} needs its video password",
       "description": "A video password is set for {camera} in the CloudEdge app. Without it the camera ignores Home Assistant: no live view and no recordings. Enter it in the CloudEdge options under \"Video password of a camera\"."
+    }
+  },
+  "selector": {
+    "ptz_direction": {
+      "options": {
+        "up": "Up",
+        "down": "Down",
+        "left": "Left",
+        "right": "Right"
+      }
+    }
+  },
+  "services": {
+    "ptz": {
+      "name": "Move Camera",
+      "description": "Turn a pan/tilt camera for a short time, then stop it. Wakes battery cameras. Does nothing on a camera without a motor.",
+      "fields": {
+        "device_name": {
+          "name": "Device Name",
+          "description": "The exact name of the camera. Use device_id when names repeat."
+        },
+        "device_id": {
+          "name": "Device ID",
+          "description": "The device_id of the camera. Takes precedence over device_name."
+        },
+        "direction": {
+          "name": "Direction",
+          "description": "Where the camera turns."
+        },
+        "duration": {
+          "name": "Duration",
+          "description": "How long the motor runs. A full pan takes about 4 seconds."
+        }
+      }
     }
   }
 }

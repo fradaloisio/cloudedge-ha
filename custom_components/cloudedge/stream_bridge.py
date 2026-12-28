@@ -537,6 +537,8 @@ class CloudEdgeStreamBridge:
                 state == "live_limit" and not live_limit_rest
             ):
                 state = "idle"  # the pause expired or a profile change reset it
+            elif state == "worker_exit" and self._consecutive_stream_failures:
+                state = "no_video"  # the camera ended the view without any
             if self._active_video_id is None:
                 active_profile = None  # no stream opened for this profile yet
             elif (
