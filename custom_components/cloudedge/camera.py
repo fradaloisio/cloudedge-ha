@@ -21,7 +21,12 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import CloudEdgeCoordinator
 from .const import DOMAIN
-from .entity import CloudEdgeEntityMixin, is_battery_device, is_camera_device
+from .entity import (
+    CloudEdgeEntityMixin,
+    is_battery_device,
+    is_camera_device,
+    uses_ppcs,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -278,6 +283,8 @@ class CloudEdgeCamera(
             "device_type": device_data.get("type"),
             "last_seen": device_data.get("last_seen"),
         }
+        if uses_ppcs(device_data):
+            attributes["stream_transport"] = "ppcs"  # an older camera
 
         # Add configuration parameters if available
         if config := device_data.get("configuration"):

@@ -32,8 +32,22 @@ def ptz_codes(device_info: dict[str, Any] | None) -> tuple[str, str] | None:
     return PTZ2_CODES if capabilities.get("msc") or not ptz else PTZ_CODES
 
 
+def uses_ppcs(device_info: dict[str, Any] | None) -> bool:
+    """Return True for an older camera, which pycloudedge reaches over PPCS.
+
+    It streams live video, but does not play the recordings on its SD card.
+    """
+    return str((device_info or {}).get("device_p2p") or "").lower() == "ppcs"
+
+
 def is_battery_device(device_info: dict[str, Any] | None) -> bool:
-    """Return True for a device that runs on a battery: it reports its level."""
+    """Return True for a device that runs on a battery: it reports its level.
+
+    Older cameras report nothing. Most have a battery, so they all count:
+    better a live view that pauses than an empty battery.
+    """
+    if uses_ppcs(device_info):
+        return True
     configuration = (device_info or {}).get("configuration")
     return isinstance(configuration, dict) and BATTERY_PARAMETER_CODE in configuration
 

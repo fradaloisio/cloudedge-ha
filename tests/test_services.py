@@ -433,17 +433,24 @@ def test_get_device_info_fallback_never_publishes_the_alarm_jpeg(tmp_path):
     asyncio.run(run())
 
 
-def test_sync_recordings_refuses_a_device_that_is_no_camera(tmp_path):
+@pytest.mark.parametrize(
+    ("fields", "refusal"),
+    [
+        ({"type_id": 99}, "Chime is not a camera"),
+        ({"type_id": 5, "device_p2p": "ppcs"}, "Chime is an older camera"),
+    ],
+)
+def test_sync_recordings_refuses_a_device_that_plays_none(tmp_path, fields, refusal):
     async def run():
         coordinator = make_coordinator(tmp_path)
         coordinator.data = {
             "sn-bell": {"name": "Chime", "device_id": "id-c", "serial_number": "sn-bell",
-                        "type_id": 99},
+                        **fields},
         }
         coordinator.recordings = Mock(options=Mock(enabled=True))
         handlers = await registered_handlers(make_hass(coordinator))
 
-        with pytest.raises(HomeAssistantError, match="not a camera"):
+        with pytest.raises(HomeAssistantError, match=refusal):
             await handlers["sync_recordings"](Mock(data={"device_id": "id-c", "days": 1}))
         coordinator.recordings.sync.assert_not_called()
 

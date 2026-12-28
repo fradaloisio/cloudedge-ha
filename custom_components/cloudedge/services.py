@@ -19,7 +19,7 @@ from .const import (
     PTZ_MIN_DURATION,
     SECRET_PARAMETER_CODES,
 )
-from .entity import is_camera_device
+from .entity import is_camera_device, uses_ppcs
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -454,6 +454,11 @@ async def async_setup_services(hass: HomeAssistant) -> None:
             if not is_camera_device(device):
                 raise HomeAssistantError(
                     f"{device.get('name', 'This device')} is not a camera"
+                )
+            if uses_ppcs(device):
+                raise HomeAssistantError(
+                    f"{device.get('name', 'This camera')} is an older camera: "
+                    "its SD card recordings cannot be downloaded"
                 )
             targets = [(coordinator, [device["serial_number"]])]
         else:

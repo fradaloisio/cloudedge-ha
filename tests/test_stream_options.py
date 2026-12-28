@@ -21,6 +21,11 @@ MAINS_CAMERA = {
     "serial_number": "sn", "device_id": "id", "type_id": 1,
     "configuration": {"1007": {"name": "WIFI_STRENGTH", "value": 70}},
 }
+# Reached over PPCS, reports no parameters: may well have a battery.
+OLDER_CAMERA = {
+    "serial_number": "sn", "device_id": "id", "type_id": 1,
+    "device_p2p": "ppcs", "configuration": {},
+}
 NOT_PASSED = object()
 
 
@@ -134,8 +139,9 @@ def cameras(monkeypatch):
         camera.close()
 
 
-def test_battery_camera_live_view_stops_at_its_limit_then_rests(cameras):
-    camera = cameras(StreamOptions(battery_max_live=600))
+@pytest.mark.parametrize("device", [BATTERY_CAMERA, OLDER_CAMERA], ids=["battery", "older"])
+def test_battery_camera_live_view_stops_at_its_limit_then_rests(cameras, device):
+    camera = cameras(StreamOptions(battery_max_live=600), device=device)
     assert camera.view()
     camera.watch(599)
     assert camera.bridge.is_streaming, "the live view ended before its limit"
