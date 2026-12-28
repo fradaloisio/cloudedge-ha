@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- Move pan/tilt cameras with the new `cloudedge.ptz` action or with four **PTZ** buttons on each camera that reports a motor. Their texts are in English, Italian and German.
+- Move pan/tilt cameras with the new `cloudedge.ptz` action or with four **PTZ** buttons on each camera that reports a motor. Their texts are in English, Italian and German. Thanks to @ilguala for [#38](https://github.com/fradaloisio/cloudedge-ha/pull/38).
+- Choose **ieGeek** (experimental) when adding an account registered in the ieGeek Cam app. Thanks to @ilguala for [#39](https://github.com/fradaloisio/cloudedge-ha/pull/39).
 - Add a ready-made dashboard with all your cameras: choose **CloudEdge** in **Settings → Dashboards → Add dashboard**. It has the live video, the PTZ arrows, battery, connection, motion detection and buttons to take a snapshot, refresh the data or update all the cameras at once, in English, Italian and German. If it is not listed after the update, reload the page twice.
 - Update a camera's preview and parameters with its new **Take snapshot** button. A battery camera wakes only for the picture, taken at its smallest resolution.
 - Cameras have a `device_id` attribute, for the actions that need it when names repeat.
