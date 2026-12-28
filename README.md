@@ -325,7 +325,8 @@ To limit the damage:
   the integration raises a repair issue in **Settings → Repairs** that can
   turn it off for you.
 
-A camera counts as battery-powered when it reports a battery level.
+A camera counts as battery-powered when it reports a battery level. All
+[older cameras](#older-cameras) count too: they report nothing.
 
 Each camera also exposes a **Stream profile** select entity:
 
@@ -388,6 +389,23 @@ type (`exclude: event_types`) in the `recorder` configuration and run
 `recorder.purge` with `apply_filter: true`. Treat logs you have already shared
 as compromised (earlier versions also logged the service output at INFO level),
 and pair the camera again if you published them.
+
+### Older cameras
+
+Some cameras, many of them battery cameras and doorbells of 2020 and 2021, use
+an older kind of video connection. Their `camera.*` entity has the attribute
+`stream_transport: ppcs`. Live video from them is new and **experimental**: it
+was developed without such a camera at hand.
+
+- Home Assistant must reach the camera directly, as on the same network. In
+  Docker, use `network_mode: host` if the camera is not found.
+- They have live video and snapshots, but the recordings on their SD card
+  cannot be downloaded.
+
+If the picture stays black, turn on [debug logging](#enable-debug-logging), open
+the live view for a minute and add the log lines that contain `PPCS` to
+[issue 27](https://github.com/fradaloisio/cloudedge-ha/issues/27). They hold no
+password or key; take out the camera's serial number where it shows up.
 
 ## Saving SD card recordings
 

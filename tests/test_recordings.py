@@ -509,6 +509,16 @@ def test_pushes_are_ignored_while_saving_recordings_is_off(setup):
     assert not test.manager._jobs and not test.sessions
 
 
+def test_an_older_camera_is_not_woken_for_recordings_it_cannot_play(setup):
+    test = setup()
+    test.coordinator.data[SERIAL]["device_p2p"] = "ppcs"
+
+    test.push()
+
+    assert test.manager.sync() == test.manager.sync([SERIAL]) == 0
+    assert not test.manager._jobs and not test.sessions
+
+
 def test_a_job_that_keeps_failing_rests_the_camera(setup, caplog):
     test = setup()
     test.coordinator.client.create_streamer = Mock(side_effect=OSError("no route"))

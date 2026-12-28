@@ -54,7 +54,7 @@ from .const import (
     DEFAULT_RECORDINGS_RETENTION_DAYS,
     DOMAIN,
 )
-from .entity import is_camera_device
+from .entity import is_camera_device, uses_ppcs
 from .recording_clip import ClipError, ClipWriter
 from .recording_storage import (
     cleanup,
@@ -798,7 +798,7 @@ class RecordingManager:
         """A motion or person push: save the recording of this event."""
         if not self.options.enabled or self.stop_event.is_set():
             return
-        if not is_camera_device(self.device(serial_number)):
+        if not self._plays_recordings(serial_number):
             return
         # Camera clocks run in local time.
         when = dt_util.now().replace(tzinfo=None)
@@ -826,8 +826,8 @@ class RecordingManager:
         today = dt_util.now().date()
         wanted = [today - timedelta(days=offset) for offset in range(days)]
         started = 0
-        for serial_number in serial_numbers or self._camera_serials():
-            if not is_camera_device(self.device(serial_number)):
+        for serial_number in serial_numbers or list(self._coordinator.data or {}):
+            if not self._plays_recordings(serial_number):
                 continue
             with self._lock:
                 job = self._jobs.get(serial_number)
@@ -973,12 +973,10 @@ class RecordingManager:
         except Exception as err:  # pylint: disable=broad-except
             _LOGGER.debug("Waking %s for recordings failed: %s", serial_number, err)
 
-    def _camera_serials(self) -> list[str]:
-        return [
-            serial
-            for serial, device in (self._coordinator.data or {}).items()
-            if is_camera_device(device)
-        ]
+    def _plays_recordings(self, serial_number: str) -> bool:
+        """Whether to ask a device at all: older cameras cannot answer."""
+        device = self.device(serial_number)
+        return is_camera_device(device) and not uses_ppcs(device)
 
     # -- storage --------------------------------------------------------------
 

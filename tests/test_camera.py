@@ -30,6 +30,10 @@ def test_attributes_publish_the_configuration_by_parameter_name(tmp_path):
         assert attributes["motion_det_enable"] == 1
         assert "motion_det_sensitivity" not in attributes
         assert not {"154", "150", "151"} & set(attributes)
+        # Named only for the older cameras, so that their owners can tell.
+        assert "stream_transport" not in attributes
+        coordinator.data["sn"]["device_p2p"] = "ppcs"
+        assert camera.extra_state_attributes["stream_transport"] == "ppcs"
 
     asyncio.run(run())
 
