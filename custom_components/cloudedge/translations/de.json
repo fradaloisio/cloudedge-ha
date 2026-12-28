@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "CloudEdge",
-        "description": "Wähle die App, mit der du dein Konto registriert hast. Cococam ist experimentell.",
+        "description": "Wähle die App, mit der du dein Konto registriert hast. Cococam und ieGeek sind experimentell.",
         "data": {
           "application": "App",
           "username": "E-Mail",

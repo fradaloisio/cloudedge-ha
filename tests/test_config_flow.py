@@ -264,7 +264,7 @@ def test_account_rejection_points_to_app_and_country_for_setup_and_reauth(code):
     asyncio.run(run())
 
 
-def test_application_dropdown_only_offers_cloudedge_and_cococam():
+def test_application_dropdown_only_offers_the_supported_apps():
     from probatio import to_field_list
     import voluptuous as vol
     from homeassistant.helpers import config_validation as cv
@@ -279,6 +279,7 @@ def test_application_dropdown_only_offers_cloudedge_and_cococam():
     assert selector["options"] == [
         {"value": "cloudedge", "label": "CloudEdge"},
         {"value": "cococam", "label": "Cococam"},
+        {"value": "iegeek", "label": "ieGeek"},
     ]
     assert STEP_USER_DATA_SCHEMA(USER_INPUT)["application"] == "cloudedge"
     with pytest.raises(vol.Invalid):
@@ -333,17 +334,56 @@ def test_cococam_is_saved_and_reused_for_reauth_and_coordinator(tmp_path):
     asyncio.run(run())
 
 
-def test_unsupported_cococam_never_attempts_a_cloudedge_login(monkeypatch):
+def test_iegeek_is_a_separate_account_and_reused_for_reauth(tmp_path):
+    from cloudedge import AppProfile
+    from test_coordinator import make_coordinator
+
+    profile = AppProfile(
+        source_app="81", partner_id="81", p2p_brand="81", app_version="5.5.2",
+        app_version_code="552", p2p_app_version="5.5.2a16",
+    )
+
+    async def run():
+        hass = make_hass()
+        hass.async_add_executor_job = AsyncMock(side_effect=lambda fn: fn())
+        flow = make_flow(hass)
+        data = {**USER_INPUT, "application": "iegeek"}
+        with patch("cloudedge.CloudEdgeClient") as client:
+            client.return_value.get_all_devices.return_value = []
+            result = await flow.async_step_user(data)
+            assert result["data"] == data
+            assert result["title"] == "ieGeek (user@example.test)"
+            # The same address can also have a CloudEdge or Cococam account.
+            assert flow.unique_id == "user@example.test|81|81"
+            flow._reauth_entry = Mock(entry_id="iegeek", data=data)
+            result = await flow.async_step_reauth_confirm({"password": "updated"})
+            assert result["reason"] == "reauth_successful"
+
+            coordinator = make_coordinator(tmp_path)
+            coordinator.client = None
+            coordinator.config_entry.data = data
+            client.return_value.session_data = {}
+            with patch.object(coordinator, "_start_mqtt"):
+                await coordinator.async_validate_authentication()
+            assert client.call_count == 3
+            assert all(c.kwargs["app_profile"] == profile for c in client.call_args_list)
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("application,missing", [
+    ("cococam", "COCOCAM_PROFILE"), ("iegeek", "AppProfile"),
+])
+def test_unsupported_app_never_attempts_a_cloudedge_login(monkeypatch, application, missing):
     import cloudedge
 
     async def run():
         flow = make_flow(make_hass())
-        monkeypatch.delattr(cloudedge, "COCOCAM_PROFILE", raising=False)
+        monkeypatch.delattr(cloudedge, missing, raising=False)
         with patch("cloudedge.CloudEdgeClient") as client:
-            result = await flow.async_step_user({**USER_INPUT, "application": "cococam"})
+            result = await flow.async_step_user({**USER_INPUT, "application": application})
             assert result["errors"] == {"base": "unsupported_profile"}
             field = next(k for k in result["data_schema"].schema if k == "application")
-            assert field.description["suggested_value"] == "cococam"
+            assert field.description["suggested_value"] == application
             client.assert_not_called()
     asyncio.run(run())
 

@@ -8,7 +8,18 @@ CONF_APP_PROFILE = "app_profile"
 CONF_APPLICATION = "application"
 CLOUDEDGE = "cloudedge"
 COCOCAM = "cococam"
-APPLICATIONS = {CLOUDEDGE: "CloudEdge", COCOCAM: "Cococam"}
+IEGEEK = "iegeek"
+APPLICATIONS = {CLOUDEDGE: "CloudEdge", COCOCAM: "Cococam", IEGEEK: "ieGeek"}
+# pycloudedge has no ieGeek preset. These values log in and stream live video
+# on real ieGeek battery cameras.
+IEGEEK_SETTINGS = {
+    "source_app": "81",
+    "partner_id": "81",
+    "p2p_brand": "81",
+    "app_version": "5.5.2",
+    "app_version_code": "552",
+    "p2p_app_version": "5.5.2a16",
+}
 
 
 def is_default_profile(settings: Mapping[str, str]) -> bool:
@@ -42,6 +53,12 @@ def profile_kwargs(data: Mapping[str, Any]) -> dict[str, Any]:
         except ImportError as err:
             raise UnsupportedProfile("Cococam requires pycloudedge with Cococam support") from err
         return {"app_profile": COCOCAM_PROFILE}
+    if application == IEGEEK:
+        try:
+            from cloudedge import AppProfile
+        except ImportError as err:
+            raise UnsupportedProfile("ieGeek requires pycloudedge AppProfile support") from err
+        return {"app_profile": AppProfile(**IEGEEK_SETTINGS)}
     if application is not None:
         raise UnsupportedProfile("Unknown application")
 

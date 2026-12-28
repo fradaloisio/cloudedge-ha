@@ -83,6 +83,8 @@ The camera brand and country do not determine the app.
 - **Cococam** is experimental. It uses the account and live streaming settings
   from [pycloudedge PR #6](https://github.com/fradaloisio/pycloudedge/pull/6).
   No technical IDs are required.
+- **ieGeek** is experimental. Select it only for accounts registered in the
+  ieGeek app: ieGeek cameras also work with a CloudEdge account.
 
 The selected app is saved per account and reused for reauthentication.
 Existing manual profiles remain usable. Login errors 1017 and 1018 alone
