@@ -111,6 +111,9 @@
   },
   "entity": {
     "button": {
+      "snapshot": {
+        "name": "Take snapshot"
+      },
       "ptz_up": {
         "name": "PTZ up"
       },
@@ -207,6 +210,11 @@
           "description": "How long the motor runs. A full pan takes about 4 seconds."
         }
       }
+    }
+  },
+  "exceptions": {
+    "no_snapshot": {
+      "message": "The camera sent no video, so there is no new picture. Try again in a minute."
     }
   }
 }

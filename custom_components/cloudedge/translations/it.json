@@ -111,6 +111,9 @@
   },
   "entity": {
     "button": {
+      "snapshot": {
+        "name": "Scatta foto"
+      },
       "ptz_up": {
         "name": "PTZ su"
       },
@@ -207,6 +210,11 @@
           "description": "Per quanto tempo gira il motore. Da un estremo all'altro impiega circa 4 secondi."
         }
       }
+    }
+  },
+  "exceptions": {
+    "no_snapshot": {
+      "message": "La telecamera non ha inviato il video, quindi non c'è una nuova foto. Riprova tra un minuto."
     }
   }
 }

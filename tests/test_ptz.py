@@ -194,6 +194,7 @@ def test_buttons_are_for_cameras_with_a_motor_and_enabled_by_default(tmp_path, s
         assert all(e.entity_registry_enabled_default for e in ptz.values())
         assert {e.unique_id for e in entities} - set(ptz) == {
             "sn-a_refresh_parameters", "sn-b_refresh_parameters", "sn-c_refresh_parameters",
+            "sn-a_snapshot", "sn-c_snapshot",  # sn-b is not a camera
         }
         await ptz["sn-a_ptz_left"].async_press()
         assert coordinator.client.set_device_config.call_args_list == [START_LEFT, STOP]

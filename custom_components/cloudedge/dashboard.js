@@ -5,18 +5,24 @@ const TEXTS = {
   en: {
     cameras: "Cameras",
     move: "Watch and move",
+    snapshot: "Take snapshot",
+    refresh: "Refresh data",
     description:
       "All your CloudEdge cameras: live video, battery, motion detection, and arrows to move those with a motor.",
   },
   it: {
     cameras: "Telecamere",
     move: "Guarda e muovi",
+    snapshot: "Scatta foto",
+    refresh: "Aggiorna dati",
     description:
       "Tutte le tue telecamere CloudEdge: diretta, batteria, rilevamento del movimento e frecce per muovere quelle motorizzate.",
   },
   de: {
     cameras: "Kameras",
     move: "Ansehen und bewegen",
+    snapshot: "Foto aufnehmen",
+    refresh: "Daten abrufen",
     description:
       "Alle CloudEdge-Kameras: Live-Ansicht, Akku, Bewegungserkennung und Pfeile zum Bewegen der Kameras mit Motor.",
   },
@@ -129,8 +135,8 @@ class CloudEdgeDashboard extends HTMLElement {
       .map((entry) => {
         const device = hass.devices[entry.device_id];
         const serial = entry.unique_id.slice("cloudedge_".length, -"_camera".length);
-        const find = (key) => {
-          const other = entries.get(`cloudedge_${serial}_${key}`);
+        const find = (key, prefix = "cloudedge_") => {
+          const other = entries.get(`${prefix}${serial}_${key}`);
           return visible(other) ? other.entity_id : undefined;
         };
         const deviceId = hass.states[entry.entity_id]?.attributes.device_id;
@@ -142,6 +148,8 @@ class CloudEdgeDashboard extends HTMLElement {
           battery: find("battery_level"),
           connection: find("connection_status"),
           motion: find("motion_detection") ?? find("motion_det_enable_switch"),
+          snapshot: find("snapshot", ""),
+          refresh: find("refresh_parameters", ""),
           motor: entries.has(`${serial}_ptz_up`),
           target: deviceId ? { device_id: deviceId } : { device_name: device?.name },
         };
@@ -152,6 +160,25 @@ class CloudEdgeDashboard extends HTMLElement {
       entity
         ? [{ type: "tile", entity, name: hass.localize(`component.${name}.name`), grid_options: { columns } }]
         : [];
+
+    // A tile that presses a button and tells, below its name, how it went.
+    const press = (button, name, icon, state) => {
+      const tap = { action: "perform-action", perform_action: "button.press", target: { entity_id: button } };
+      return button
+        ? [
+            {
+              type: "tile",
+              name,
+              icon,
+              color: "primary",
+              tap_action: tap,
+              icon_tap_action: tap,
+              grid_options: { columns: 6 },
+              ...state,
+            },
+          ]
+        : [];
+    };
 
     return {
       views: [
@@ -182,6 +209,14 @@ class CloudEdgeDashboard extends HTMLElement {
                     },
                   ]
                 : []),
+              // Taking a picture opens the live view for a moment: show its state.
+              ...press(camera.snapshot, texts(hass).snapshot, "mdi:camera", {
+                entity: camera.liveView ?? camera.snapshot,
+              }),
+              ...press(camera.refresh, texts(hass).refresh, "mdi:refresh", {
+                entity: camera.refresh,
+                state_content: "last_changed",
+              }),
               ...tile(camera.battery, "sensor.entity_component.battery", 6),
               ...tile(camera.connection, "binary_sensor.entity_component.connectivity", camera.battery ? 6 : 12),
               ...tile(camera.motion, "camera.entity_component._.state_attributes.motion_detection", 12),

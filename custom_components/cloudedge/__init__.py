@@ -258,6 +258,8 @@ class CloudEdgeCoordinator(DataUpdateCoordinator):
         self.recordings: RecordingManager | None = None
         self._stream_source_listeners: dict[str, set[Callable[[], None]]] = {}
         self._ptz_locks: dict[str, asyncio.Lock] = {}
+        # Pictures taken on request: time and JPEG, by serial number.
+        self.snapshots: dict[str, tuple[float, bytes]] = {}
         
         _LOGGER.info(
             "Initializing CloudEdge coordinator with %d minute refresh interval",
@@ -1376,6 +1378,16 @@ class CloudEdgeCoordinator(DataUpdateCoordinator):
         """Return a local stream source URL for the requested device."""
         bridge = self._stream_manager.get_bridge(serial_number)
         return await self.hass.async_add_executor_job(bridge.ensure_started)
+
+    async def async_take_snapshot(self, serial_number: str) -> None:
+        """Replace a camera's preview with a new picture; wakes the camera."""
+        bridge = self._stream_manager.get_bridge(serial_number)
+        picture = await self.hass.async_add_executor_job(bridge.take_snapshot)
+        if picture is None:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="no_snapshot"
+            )
+        self.snapshots[serial_number] = time.time(), picture
 
     def is_device_streaming(self, serial_number: str) -> bool:
         """Return True if the bridge for the device is active."""

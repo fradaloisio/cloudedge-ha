@@ -114,11 +114,13 @@ If CloudEdge is not listed, reload that page twice: after an update the
 browser first shows the copy of the page it had saved.
 
 The first page shows every camera with its battery, connection and motion
-detection, without waking any of them. Select a picture to open that camera's
-live video. Under a camera with a motor, **Watch and move** opens it too: the
-video has four arrows, a tap for a small step and a long press for a longer
-move. An open video keeps a battery camera awake (see
-[Battery cameras](#battery-cameras)).
+detection, without waking any of them. **Take snapshot** wakes the camera for
+a moment and replaces its picture, **Refresh data** reads its settings again.
+
+Select a picture to open that camera's live video. Under a camera with a
+motor, **Watch and move** opens it too: the video has four arrows, a tap for a
+small step and a long press for a longer move. An open video keeps a battery
+camera awake (see [Battery cameras](#battery-cameras)).
 
 New cameras appear by themselves. The dashboard is in English, Italian and
 German. To change its cards, edit it and select **Take control**: it becomes a
@@ -464,6 +466,11 @@ The password is stored in the config entry, like the account password.
   until reload or restart. The camera preview waits up to three seconds for
   a pending alarm photo and uses it for up to an hour when idle. Without a
   photo the camera may show the product icon.
+- The **Take snapshot** button of each camera replaces the camera preview with
+  a new picture, until a later alarm, reload or restart. During a live view
+  the picture comes from that stream. Otherwise the camera wakes only for the
+  picture, taken at its `SD` resolution to save battery. To save a file in an
+  automation, press the button and then use the `camera.snapshot` action.
 - The `Connection Status` sensor follows the CloudEdge cloud status: a
   sleeping battery camera reads `dormancy`. Earlier versions showed `offline`
   for sleeping cameras from the second refresh on, so automations triggered by

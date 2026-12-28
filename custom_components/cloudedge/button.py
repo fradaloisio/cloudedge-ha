@@ -36,7 +36,10 @@ async def async_setup_entry(
         buttons: list[ButtonEntity] = []
         for device_sn, device_data in (coordinator.data or {}).items():
             buttons.append(CloudEdgeRefreshButton(coordinator, device_sn, device_data))
-            if is_camera_device(device_data) and ptz_codes(device_data):
+            if not is_camera_device(device_data):
+                continue
+            buttons.append(CloudEdgeSnapshotButton(coordinator, device_sn, device_data, "snapshot"))
+            if ptz_codes(device_data):
                 buttons.extend(
                     CloudEdgePtzButton(coordinator, device_sn, device_data, direction)
                     for direction in PTZ_DIRECTIONS
@@ -148,10 +151,42 @@ class CloudEdgeRefreshButton(
             ) from e
 
 
-class CloudEdgePtzButton(CloudEdgeEntityMixin, CoordinatorEntity, ButtonEntity):
-    """Button entity that nudges a pan/tilt camera in one direction."""
+class CloudEdgeCameraButton(CloudEdgeEntityMixin, CoordinatorEntity, ButtonEntity):
+    """Base of the buttons that make a camera do something."""
 
     _attr_has_entity_name = True
+
+    def __init__(
+        self, coordinator, device_sn: str, device_data: Dict[str, Any], key: str
+    ) -> None:
+        """Initialize the button named by the translation ``key``."""
+        super().__init__(coordinator)
+        self._serial_number = device_sn
+        self._device_info = device_data
+        self._attr_translation_key = key
+        self._attr_unique_id = f"{device_sn}_{key}"
+
+    @property
+    def available(self) -> bool:
+        """Return if entity is available."""
+        return (
+            self.coordinator.last_update_success
+            and self._serial_number in self.coordinator.data
+        )
+
+
+class CloudEdgeSnapshotButton(CloudEdgeCameraButton):
+    """Button entity that takes a new picture for the camera's preview."""
+
+    _attr_icon = "mdi:camera"
+
+    async def async_press(self) -> None:
+        """Take the picture, which wakes the camera."""
+        await self.coordinator.async_take_snapshot(self._serial_number)
+
+
+class CloudEdgePtzButton(CloudEdgeCameraButton):
+    """Button entity that nudges a pan/tilt camera in one direction."""
 
     def __init__(
         self,
@@ -161,22 +196,9 @@ class CloudEdgePtzButton(CloudEdgeEntityMixin, CoordinatorEntity, ButtonEntity):
         direction: str,
     ) -> None:
         """Initialize a PTZ direction button."""
-        super().__init__(coordinator)
-        self._serial_number = device_sn
-        self._device_info = device_data
+        super().__init__(coordinator, device_sn, device_data, f"ptz_{direction}")
         self._direction = direction
-
-        self._attr_translation_key = f"ptz_{direction}"
-        self._attr_unique_id = f"{device_sn}_ptz_{direction}"
         self._attr_icon = f"mdi:arrow-{direction}-bold"
-
-    @property
-    def available(self) -> bool:
-        """Return if entity is available."""
-        return (
-            self.coordinator.last_update_success
-            and self._serial_number in self.coordinator.data
-        )
 
     async def async_press(self) -> None:
         """Move the camera by one small step."""

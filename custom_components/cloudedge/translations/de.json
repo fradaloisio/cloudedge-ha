@@ -111,6 +111,9 @@
   },
   "entity": {
     "button": {
+      "snapshot": {
+        "name": "Foto aufnehmen"
+      },
       "ptz_up": {
         "name": "PTZ aufwärts"
       },
@@ -207,6 +210,11 @@
           "description": "Wie lange der Motor läuft. Ein voller Schwenk dauert etwa 4 Sekunden."
         }
       }
+    }
+  },
+  "exceptions": {
+    "no_snapshot": {
+      "message": "Die Kamera hat kein Video gesendet, daher gibt es kein neues Foto. Versuche es in einer Minute erneut."
     }
   }
 }
