@@ -214,7 +214,7 @@
   },
   "exceptions": {
     "no_snapshot": {
-      "message": "The camera sent no video, so there is no new picture. Try again in a minute."
+      "message": "{camera} sent no video, so there is no new picture. Try again in a minute."
     }
   }
 }

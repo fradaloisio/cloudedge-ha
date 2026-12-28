@@ -260,6 +260,8 @@ class CloudEdgeCoordinator(DataUpdateCoordinator):
         self._ptz_locks: dict[str, asyncio.Lock] = {}
         # Pictures taken on request: time and JPEG, by serial number.
         self.snapshots: dict[str, tuple[float, bytes]] = {}
+        # When a device's parameters were last read on request.
+        self.refreshed_at: dict[str, datetime] = {}
         
         _LOGGER.info(
             "Initializing CloudEdge coordinator with %d minute refresh interval",
@@ -1204,6 +1206,7 @@ class CloudEdgeCoordinator(DataUpdateCoordinator):
                                len(processed_config), device_name)
                     
                     # Notify existing entities about the update
+                    self.refreshed_at[device_sn] = datetime.now(timezone.utc)
                     self.async_update_listeners()
                     
                     return True
@@ -1380,14 +1383,18 @@ class CloudEdgeCoordinator(DataUpdateCoordinator):
         return await self.hass.async_add_executor_job(bridge.ensure_started)
 
     async def async_take_snapshot(self, serial_number: str) -> None:
-        """Replace a camera's preview with a new picture; wakes the camera."""
+        """Update a camera's preview and parameters; wakes the camera."""
+        name = self.data[serial_number].get("name", serial_number)
         bridge = self._stream_manager.get_bridge(serial_number)
         picture = await self.hass.async_add_executor_job(bridge.take_snapshot)
         if picture is None:
             raise HomeAssistantError(
-                translation_domain=DOMAIN, translation_key="no_snapshot"
+                translation_domain=DOMAIN,
+                translation_key="no_snapshot",
+                translation_placeholders={"camera": name},
             )
         self.snapshots[serial_number] = time.time(), picture
+        await self.async_refresh_device_config(name, serial_number=serial_number)
 
     def is_device_streaming(self, serial_number: str) -> bool:
         """Return True if the bridge for the device is active."""

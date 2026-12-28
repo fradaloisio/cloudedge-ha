@@ -7,6 +7,7 @@ const TEXTS = {
     move: "Watch and move",
     snapshot: "Take snapshot",
     refresh: "Refresh data",
+    updateAll: "Update all cameras",
     description:
       "All your CloudEdge cameras: live video, battery, motion detection, and arrows to move those with a motor.",
   },
@@ -15,6 +16,7 @@ const TEXTS = {
     move: "Guarda e muovi",
     snapshot: "Scatta foto",
     refresh: "Aggiorna dati",
+    updateAll: "Aggiorna tutte le telecamere",
     description:
       "Tutte le tue telecamere CloudEdge: diretta, batteria, rilevamento del movimento e frecce per muovere quelle motorizzate.",
   },
@@ -23,6 +25,7 @@ const TEXTS = {
     move: "Ansehen und bewegen",
     snapshot: "Foto aufnehmen",
     refresh: "Daten abrufen",
+    updateAll: "Alle Kameras aktualisieren",
     description:
       "Alle CloudEdge-Kameras: Live-Ansicht, Akku, Bewegungserkennung und Pfeile zum Bewegen der Kameras mit Motor.",
   },
@@ -161,24 +164,30 @@ class CloudEdgeDashboard extends HTMLElement {
         ? [{ type: "tile", entity, name: hass.localize(`component.${name}.name`), grid_options: { columns } }]
         : [];
 
+    const press = (buttons) => ({
+      action: "perform-action",
+      perform_action: "button.press",
+      target: { entity_id: buttons },
+    });
+
     // A tile that presses a button and tells, below its name, how it went.
-    const press = (button, name, icon, state) => {
-      const tap = { action: "perform-action", perform_action: "button.press", target: { entity_id: button } };
-      return button
+    const pressTile = (button, name, icon, state) =>
+      button
         ? [
             {
               type: "tile",
               name,
               icon,
               color: "primary",
-              tap_action: tap,
-              icon_tap_action: tap,
+              tap_action: press(button),
+              icon_tap_action: press(button),
               grid_options: { columns: 6 },
               ...state,
             },
           ]
         : [];
-    };
+
+    const snapshots = cameras.map((camera) => camera.snapshot).filter(Boolean);
 
     return {
       views: [
@@ -186,6 +195,17 @@ class CloudEdgeDashboard extends HTMLElement {
           title: texts(hass).cameras,
           path: "cameras",
           type: "sections",
+          badges:
+            snapshots.length > 1
+              ? [
+                  {
+                    type: "shortcut",
+                    text: texts(hass).updateAll,
+                    icon: "mdi:camera-burst",
+                    tap_action: press(snapshots),
+                  },
+                ]
+              : [],
           sections: cameras.map((camera) => ({
             type: "grid",
             cards: [
@@ -210,12 +230,13 @@ class CloudEdgeDashboard extends HTMLElement {
                   ]
                 : []),
               // Taking a picture opens the live view for a moment: show its state.
-              ...press(camera.snapshot, texts(hass).snapshot, "mdi:camera", {
+              ...pressTile(camera.snapshot, texts(hass).snapshot, "mdi:camera", {
                 entity: camera.liveView ?? camera.snapshot,
               }),
-              ...press(camera.refresh, texts(hass).refresh, "mdi:refresh", {
+              // A snapshot reads the parameters too, which updates this button.
+              ...pressTile(camera.refresh, texts(hass).refresh, "mdi:refresh", {
                 entity: camera.refresh,
-                state_content: "last_changed",
+                state_content: "last_updated",
               }),
               ...tile(camera.battery, "sensor.entity_component.battery", 6),
               ...tile(camera.connection, "binary_sensor.entity_component.connectivity", camera.battery ? 6 : 12),

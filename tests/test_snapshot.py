@@ -14,7 +14,7 @@ pytest.importorskip("homeassistant")
 from homeassistant.exceptions import HomeAssistantError
 from PIL import Image
 
-from custom_components.cloudedge.button import CloudEdgeSnapshotButton
+from custom_components.cloudedge.button import CloudEdgeRefreshButton, CloudEdgeSnapshotButton
 from custom_components.cloudedge.camera import CloudEdgeCamera
 from custom_components.cloudedge.stream_bridge import CloudEdgeStreamBridge
 
@@ -93,21 +93,27 @@ def test_a_live_view_opened_during_a_snapshot_has_its_own_resolution(
             camera.bridge.stop("manager_stop")
 
 
-def test_the_button_updates_the_preview_or_reports_that_no_video_came(tmp_path):
+def test_the_button_updates_preview_and_parameters_or_names_the_silent_camera(tmp_path):
     async def run():
         coordinator = make_coordinator(tmp_path)
         coordinator.client.OPENAPI_BASE_URL = "https://openapi.example.invalid"
+        coordinator.client.get_device_config.return_value = {"iot": {"154": 80}}
         coordinator.data = {"sn": {"name": "Camera"}}
         take = coordinator._stream_manager.get_bridge("sn").take_snapshot = Mock(return_value=b"new")
         camera = CloudEdgeCamera(coordinator, "sn", coordinator.data["sn"])
         button = CloudEdgeSnapshotButton(coordinator, "sn", coordinator.data["sn"], "snapshot")
+        refresh = CloudEdgeRefreshButton(coordinator, "sn", coordinator.data["sn"])
+        assert "last_refresh" not in refresh.extra_state_attributes
 
         await button.async_press()
         assert await camera.async_camera_image() == b"new"
+        assert coordinator.data["sn"]["configuration"]["154"]["value"] == 80
+        assert "last_refresh" in refresh.extra_state_attributes
 
         take.return_value = None
-        with pytest.raises(HomeAssistantError):
+        with pytest.raises(HomeAssistantError) as error:
             await button.async_press()
+        assert error.value.translation_placeholders == {"camera": "Camera"}
         assert await camera.async_camera_image() == b"new"
 
     asyncio.run(run())

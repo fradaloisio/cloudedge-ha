@@ -5,7 +5,6 @@ Provides button entities for CloudEdge devices to trigger actions like parameter
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
 from typing import Any, Dict, TYPE_CHECKING
 
 from homeassistant.components.button import ButtonEntity
@@ -84,7 +83,6 @@ class CloudEdgeRefreshButton(
         self._serial_number = device_sn
         self._device_info = device_data
         self._device_name = device_data.get("name", "Unknown Device")
-        self._last_refresh = None
 
         self._attr_name = "Refresh Parameters"
         self._attr_unique_id = f"{device_sn}_refresh_parameters"
@@ -94,8 +92,8 @@ class CloudEdgeRefreshButton(
         """Return additional state attributes."""
         attrs = {}
 
-        if self._last_refresh:
-            attrs["last_refresh"] = self._last_refresh.isoformat()
+        if refreshed_at := self.coordinator.refreshed_at.get(self._serial_number):
+            attrs["last_refresh"] = refreshed_at.isoformat()
 
         # Add device info
         attrs["device_name"] = self._device_name
@@ -128,9 +126,6 @@ class CloudEdgeRefreshButton(
         _LOGGER.info("Refreshing parameters for device: %s", self._device_name)
 
         try:
-            # Update refresh timestamp
-            self._last_refresh = datetime.now(timezone.utc)
-
             success = await self.coordinator.async_refresh_device_config(
                 self._device_name, serial_number=self._serial_number
             )
@@ -138,14 +133,8 @@ class CloudEdgeRefreshButton(
                 raise HomeAssistantError("Failed to refresh device parameters")
 
             _LOGGER.info(f"Successfully triggered parameter refresh for {self._device_name}")
-            
-            # Update the entity state to reflect the new attributes
-            self.async_write_ha_state()
-                
+
         except Exception as e:
-            # Reset timestamp on error so user knows the refresh failed
-            self._last_refresh = None
-            self.async_write_ha_state()
             raise HomeAssistantError(
                 f"Error refreshing parameters for {self._device_name}: {e}"
             ) from e
@@ -176,7 +165,7 @@ class CloudEdgeCameraButton(CloudEdgeEntityMixin, CoordinatorEntity, ButtonEntit
 
 
 class CloudEdgeSnapshotButton(CloudEdgeCameraButton):
-    """Button entity that takes a new picture for the camera's preview."""
+    """Button entity that updates the camera's preview and parameters."""
 
     _attr_icon = "mdi:camera"
 

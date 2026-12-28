@@ -115,7 +115,9 @@ browser first shows the copy of the page it had saved.
 
 The first page shows every camera with its battery, connection and motion
 detection, without waking any of them. **Take snapshot** wakes the camera for
-a moment and replaces its picture, **Refresh data** reads its settings again.
+a moment, replaces its picture and reads its settings again. **Refresh data**
+only reads the settings and lets the camera sleep. With more than one camera,
+**Update all cameras** at the top takes a snapshot of each.
 
 Select a picture to open that camera's live video. Under a camera with a
 motor, **Watch and move** opens it too: the video has four arrows, a tap for a
@@ -469,8 +471,9 @@ The password is stored in the config entry, like the account password.
 - The **Take snapshot** button of each camera replaces the camera preview with
   a new picture, until a later alarm, reload or restart. During a live view
   the picture comes from that stream. Otherwise the camera wakes only for the
-  picture, taken at its `SD` resolution to save battery. To save a file in an
-  automation, press the button and then use the `camera.snapshot` action.
+  picture, taken at its `SD` resolution to save battery. The button then reads
+  the camera's parameters again. To save a file in an automation, press the
+  button and then use the `camera.snapshot` action.
 - The `Connection Status` sensor follows the CloudEdge cloud status: a
   sleeping battery camera reads `dormancy`. Earlier versions showed `offline`
   for sleeping cameras from the second refresh on, so automations triggered by

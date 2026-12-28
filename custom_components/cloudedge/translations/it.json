@@ -214,7 +214,7 @@
   },
   "exceptions": {
     "no_snapshot": {
-      "message": "La telecamera non ha inviato il video, quindi non c'è una nuova foto. Riprova tra un minuto."
+      "message": "{camera} non ha inviato il video, quindi non c'è una nuova foto. Riprova tra un minuto."
     }
   }
 }
