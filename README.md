@@ -19,7 +19,7 @@ If you find this library useful, consider supporting its development! Your contr
 - 🔧 **Device Control**: Switch entities for lights, motion detection, LED status, and notifications
 - � **Complete Parameter Access**: All device parameters exposed as entities (disabled by default)
 - �🔄 **Auto-refresh**: Configurable refresh intervals to keep device status current
-- 🖥️ **Camera Dashboard**: Ready-made, with live video and arrows for pan/tilt cameras
+- 🖥️ **Camera Dashboard**: Ready-made, with snapshots, live video and arrows for pan/tilt cameras
 - 🏠 **Multi-home Support**: Supports devices across multiple homes/locations
 
 ## Important note about CloudEdge sessions
@@ -72,6 +72,7 @@ a warning when it detects this setup.
 
 After the restart, go to **Settings → Devices & services → Add integration**,
 search for **CloudEdge** and enter the account's email, password and country.
+Then add the [camera dashboard](#camera-dashboard), which shows all your cameras.
 
 ### Which app should I select?
 
