@@ -1,6 +1,6 @@
 # CloudEdge Home Assistant Integration
 
-An Home Assistant integration for CloudEdge cameras. This integration provides control and monitoring of your CloudEdge devices through Home Assistant.
+A Home Assistant integration for cameras that work with the **CloudEdge**, **ieGeek Cam** or **Cococam** app, sold by brands such as ieGeek, ZOSI, ANRAN, COOAU and ZUMIMALL (see [Supported apps and cameras](#supported-apps-and-cameras)). This integration provides control and monitoring of your devices through Home Assistant.
 The primary purpose of this integration is to enable **automation control** for your CloudEdge cameras. By integrating with Home Assistant, you can create powerful automations to manage your cameras based on your automations and routines such as automatically enable **motion detection** when the "Away from Home" mode is activated or nobody is detected at home.
 
 > **Disclaimer**: This integration is currently in **beta**. While it provides an interface for interacting with CloudEdge cameras, there are some known and unknown issues (see the Beta Notice section) that will be addressed in future versions.
@@ -21,6 +21,43 @@ If you find this library useful, consider supporting its development! Your contr
 - 🔄 **Auto-refresh**: Configurable refresh intervals to keep device status current
 - 🖥️ **Camera Dashboard**: Ready-made, with snapshots, live video and arrows for pan/tilt cameras
 - 🏠 **Multi-home Support**: Supports devices across multiple homes/locations
+
+## Supported apps and cameras
+
+The integration signs in with the account of the app your camera is paired with:
+
+| App | Support |
+| --- | --- |
+| **CloudEdge** | Yes |
+| **ieGeek Cam** | Experimental |
+| **Cococam** | Experimental |
+
+The app matters, not the brand. Many brands sell cameras for the CloudEdge app.
+These are some whose manual or support page names it:
+
+| Brand | Models |
+| --- | --- |
+| **ANRAN** | Q01, Q03 Max, Q3 |
+| **BOIFUN** | Bell J1 |
+| **COOAU** | DC201, DD201, ZS-GQ1, ZS-GX5S |
+| **Ctronics** | CT-WDB02 |
+| **DEKCO** | DC2L |
+| **Hiseeu** | C10, C10-TZ |
+| **ieGeek** | Bell J1, Bell J5, DD201, Flight T4, S02, ZS-GQ1, ZS-GQ4, ZS-GX1S, ZS-GX2S, ZS-GX5, ZS-GX5S, ZY-E1 |
+| **Jennov** | P31 |
+| **SEHMUA** | L1 |
+| **Victure** | VD300 |
+| **XTU** | 2K Video Doorbell |
+| **ZOSI** | A3, C1, C306 |
+| **ZUMIMALL** | GX1S |
+
+The list comes from manuals and support pages, not from tests with this
+integration. The same brand can sell other cameras for a different app: check
+which one your camera's manual names. Live video of some older battery cameras
+and doorbells, such as the Victure VD300 and a Ctronics 2K doorbell, is
+[experimental](#older-cameras).
+
+This project is not affiliated with these brands.
 
 ## Important note about CloudEdge sessions
 
@@ -84,7 +121,7 @@ The camera brand and country do not determine the app.
   from [pycloudedge PR #6](https://github.com/fradaloisio/pycloudedge/pull/6).
   No technical IDs are required.
 - **ieGeek** is experimental. Select it only for accounts registered in the
-  ieGeek app: ieGeek cameras also work with a CloudEdge account.
+  ieGeek Cam app: ieGeek cameras also work with a CloudEdge account.
 
 The selected app is saved per account and reused for reauthentication.
 Existing manual profiles remain usable. Login errors 1017 and 1018 alone
@@ -200,8 +237,8 @@ elements:
 | `cloudedge.ptz` | Turns a pan/tilt camera `up`, `down`, `left` or `right` for `duration` seconds (0.05 to 5, default 0.15), then stops it. Wakes battery cameras. |
 | `cloudedge.clear_cache` | Deletes the saved CloudEdge session file. The current session goes on; the next login (after a restart, a reload or a rejected session) starts a new one, which logs the account out of the phone app. |
 
-Devices are chosen by `device_name` or `device_id`; Developer Tools →
-Actions lists the fields of each action.
+Devices are chosen by `device_name` or `device_id`; **Settings → Tools →
+Actions** lists the fields of each action.
 
 **Direct device actions are off by default.** On a compatible pet camera,
 the following action dispenses a treat through the cloud. Replace the sample
@@ -403,7 +440,7 @@ was developed without such a camera at hand.
   cannot be downloaded.
 
 If the picture stays black, turn on [debug logging](#enable-debug-logging), open
-the live view for a minute and add the log lines that contain `PPCS` to
+the live view for two minutes and add the log lines that contain `PPCS` to
 [issue 27](https://github.com/fradaloisio/cloudedge-ha/issues/27). They hold no
 password or key; take out the camera's serial number where it shows up.
 
@@ -601,7 +638,7 @@ In a typical setup you will use:
 - `switch.*_motion_detection` entities to enable or disable motion detection
 - `button.*_take_snapshot` entities to wake a camera and update its picture and data
 
-Replace the example entity IDs and notification service below with your own names from Developer Tools.
+Replace the example entity IDs and notification service below with your own names from **Settings → Tools**.
 
 ### Notify with the alarm photo
 
@@ -638,7 +675,7 @@ without a photo, keep a separate `cloudedge_event` automation.
 
 If you use an `input_boolean`, presence automation, or alarm mode helper, you can arm all cameras at once by enabling motion detection when nobody is home.
 
-The exact `switch.*_motion_detection` entity IDs may differ depending on your device names, so confirm them in Home Assistant Developer Tools before copying this example.
+The exact `switch.*_motion_detection` entity IDs may differ depending on your device names, so confirm them in **Settings → Tools → States** before copying this example.
 
 ```yaml
 input_boolean:
