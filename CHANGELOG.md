@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.10.0
 
 - Move pan/tilt cameras with the new `cloudedge.ptz` action or with four **PTZ** buttons on each camera that reports a motor. Their texts are in English, Italian and German. Thanks to @ilguala for [#38](https://github.com/fradaloisio/cloudedge-ha/pull/38).
 - Choose **ieGeek** (experimental) when adding an account registered in the ieGeek Cam app. Thanks to @ilguala for [#39](https://github.com/fradaloisio/cloudedge-ha/pull/39).
@@ -10,6 +10,8 @@
 - Follow a live view while it opens with the new **Live view** sensor of each camera, also translated. The README has an example card with the live video, its progress and the PTZ arrows.
 - `stream_state` now reads `no_video` instead of `worker_exit` after a live view that ended without any video.
 - Experimental live video for older cameras, such as some battery doorbells of 2020 and 2021, whose picture stayed black ([#27](https://github.com/fradaloisio/cloudedge-ha/issues/27)). They have the attribute `stream_transport: ppcs`, count as battery cameras and cannot download SD card recordings. The connection is adapted from [Ha-CloudEdge-Meari](https://github.com/ajeanney/Ha-CloudEdge-Meari) by Anthony Jeanney. All other cameras keep theirs.
+
+Requires Home Assistant 2026.9.4 or newer. Home Assistant installs pycloudedge 0.6.0 automatically. Restart Home Assistant after updating.
 
 ## 1.9.0
 

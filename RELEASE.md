@@ -1,17 +1,18 @@
-# CloudEdge 1.9.0 release preparation
+# CloudEdge 1.10.0 release preparation
 
-This candidate pairs CloudEdge Home Assistant **1.9.0** with pycloudedge
-**0.5.0**. Preparation does not create tags, upload packages or publish GitHub
+This candidate pairs CloudEdge Home Assistant **1.10.0** with pycloudedge
+**0.6.0**. Preparation does not create tags, upload packages or publish GitHub
 releases. The release notes are the corresponding sections of each repository's
 `CHANGELOG.md`.
 
 ## Candidate
 
-- Integration pull request: [#37](https://github.com/fradaloisio/cloudedge-ha/pull/37).
-- Library tag: `v0.5.0` in the adjacent `pycloudedge` checkout.
+- Integration pull requests: [#38](https://github.com/fradaloisio/cloudedge-ha/pull/38) to
+  [#43](https://github.com/fradaloisio/cloudedge-ha/pull/43).
+- Library tag: `v0.6.0` in the adjacent `pycloudedge` checkout.
 - Minimum Home Assistant: **2026.9.4**, running Python **3.14**.
 - Minimum library Python: **3.10**.
-- `manifest.json` and `requirements-dev.txt` both require `pycloudedge==0.5.0`.
+- `manifest.json` and `requirements-dev.txt` both require `pycloudedge==0.6.0`.
 - Restart Home Assistant after updating to load the new integration and library.
 
 ## Local validation before publication
@@ -33,13 +34,13 @@ version required by the integration, without downloading the package.
 1. Review and commit both candidates with the repository owner's configured
    author identity and no `Co-authored-by` trailer.
 2. Verify the completed library release described in `../pycloudedge/RELEASE.md`, including
-   the clean tag build, artifact checks and publication of **0.5.0** to PyPI.
-3. Confirm a fresh environment can install `pycloudedge==0.5.0` from PyPI.
+   the clean tag build, artifact checks and publication of **0.6.0** to PyPI.
+3. Confirm a fresh environment can install `pycloudedge==0.6.0` from PyPI.
 4. Merge the integration candidate and require its CI checks to pass with the
-   published library. Verify the manifest version is **1.9.0** and the library
-   pin is **0.5.0**.
-5. Only then create/push `v1.9.0` and publish the GitHub release, using the
-   `1.9.0` changelog section as its notes. A component ZIP, if attached, contains
+   published library. Verify the manifest version is **1.10.0** and the library
+   pin is **0.6.0**.
+5. Only then create/push `v1.10.0` and publish the GitHub release, using the
+   `1.10.0` changelog section as its notes. A component ZIP, if attached, contains
    the contents of `custom_components/cloudedge/` at the ZIP root for manual
    installation into that directory; the repository tag remains usable by HACS.
 

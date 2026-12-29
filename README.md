@@ -126,7 +126,7 @@ The camera brand and country do not determine the app.
 The selected app is saved per account and reused for reauthentication.
 Existing manual profiles remain usable. Login errors 1017 and 1018 alone
 cannot identify the app, so the integration never tries another app automatically.
-Home Assistant installs [pycloudedge 0.5.0](https://pypi.org/project/pycloudedge/0.5.0/)
+Home Assistant installs [pycloudedge 0.6.0](https://pypi.org/project/pycloudedge/0.6.0/)
 automatically. Restart Home Assistant after updating the integration.
 
 To change the options later, open the CloudEdge integration there and select
@@ -597,7 +597,7 @@ When testing changes in both repositories, install the corresponding local
 library before publishing the integration that requires it. Both `manifest.json`
 and `requirements-dev.txt` must pin the same library version.
 
-See [Release preparation](RELEASE.md) for the 1.9.0 / 0.5.0 release,
+See [Release preparation](RELEASE.md) for the 1.10.0 / 0.6.0 release,
 local artifact validation and publication order.
 
 ### Test with Docker
