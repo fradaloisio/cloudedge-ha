@@ -1773,15 +1773,14 @@ class CloudEdgeStreamBridge:
                 self._stream_state = "waking"
             self._coordinator.notify_stream_state_changed()
             prewake_result = self._wait_for_prewake()
-            wake_completed = (
+            wake_sent = (
                 self._wake_camera_if_needed(device)
                 if prewake_result is None
                 else prewake_result
             )
-            if not wake_completed:
+            if not wake_sent:
                 _LOGGER.debug(
-                    "Wake preparation did not confirm %s online; "
-                    "continuing with P2P signaling",
+                    "Could not wake %s; continuing with P2P signaling",
                     self._serial_number,
                 )
 
@@ -2192,6 +2191,7 @@ class CloudEdgeStreamBridge:
                 self._frame_sink = None
 
     def _wake_camera_if_needed(self, device: dict) -> bool:
+        """Send the wake signal unless the camera is awake; False if it failed."""
         client = self._coordinator.client
         if client is None or not hasattr(client, "wake_device"):
             return True
@@ -2224,23 +2224,10 @@ class CloudEdgeStreamBridge:
             with self._metrics_lock:
                 self._wake_count += 1
             _LOGGER.debug("Sending wake signal before live stream for %s", serial_number)
-            client.wake_device(serial_number, device_id)
-            if hasattr(client, "wait_for_online"):
-                is_online = bool(
-                    client.wait_for_online(
-                        serial_number,
-                        timeout=20.0,
-                        poll_interval=2.0,
-                    )
-                )
-                if is_online:
-                    self._last_online_confirmation = time.monotonic()
-                    self._coordinator.set_runtime_connection_status(serial_number, "online")
-                return is_online
-            time.sleep(5)
-            self._last_online_confirmation = time.monotonic()
-            self._coordinator.set_runtime_connection_status(serial_number, "online")
-            return True
+            # The P2P session waits for the camera, and learns that it is awake
+            # sooner than by polling the cloud, which never lists some older
+            # cameras as online.
+            return bool(client.wake_device(serial_number, device_id))
         except Exception as err:
             _LOGGER.debug("Wake before live stream failed for %s: %s", serial_number, err)
             return False

@@ -740,6 +740,18 @@ def test_stop_during_wake_cannot_enable_live_afterwards(monkeypatch):
         thread.join(5)
 
 
+def test_live_view_does_not_wait_for_the_cloud_to_list_the_camera_as_online():
+    # Polling delayed every view of a sleeping camera, by 20 s for the older
+    # cameras that the cloud never lists as online. The P2P session waits.
+    bridge = make_bridge()
+    client = bridge._coordinator.client
+    client.get_device_online_status.return_value = "dormancy"
+
+    assert bridge._wake_camera_if_needed(bridge._get_stream_device())
+    client.wake_device.assert_called_once_with("sn", "id")
+    client.wait_for_online.assert_not_called()
+
+
 @pytest.mark.parametrize("config_write", [True, RuntimeError("OpenAPI error")])
 def test_live_view_session_leaves_front_light_alone(monkeypatch, config_write):
     # IoT 167 is FRONT_LIGHT_SWITCH. A viewing session must neither write it
