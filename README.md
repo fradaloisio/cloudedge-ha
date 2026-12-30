@@ -16,7 +16,8 @@ If you find this library useful, consider supporting its development! Your contr
 - 🎥 **Camera Integration**: Full camera entity support with device information
 - 📡 **Live Streaming**: Experimental P2P live stream support for supported cameras
 - 📊 **Sensor Monitoring**: Battery levels, WiFi strength, motion sensitivity, and more
-- 🔧 **Device Control**: Switch entities for lights, motion detection, LED status, and notifications
+- 🔧 **Device Control**: Switch entities for lights, motion detection, LED status, and notifications, plus night vision, speaker volume and motion sensitivity
+- 🔔 **Doorbell**: Every press of the button is an event for your automations
 - 🔍 **Complete Parameter Access**: All device parameters exposed as entities (disabled by default)
 - 🔄 **Auto-refresh**: Configurable refresh intervals to keep device status current
 - 🖥️ **Camera Dashboard**: Ready-made, with snapshots, live video and arrows for pan/tilt cameras
@@ -70,6 +71,8 @@ To avoid disruptions, it is recommended to:
 3. Use the second account credentials for this integration.
 
 This ensures that your main account remains logged in on your phone while the integration operates independently.
+
+If the integration's account logs in somewhere else, a notice in **Settings → Repairs** tells you.
 
 ## Installation
 
@@ -126,7 +129,7 @@ The camera brand and country do not determine the app.
 The selected app is saved per account and reused for reauthentication.
 Existing manual profiles remain usable. Login errors 1017 and 1018 alone
 cannot identify the app, so the integration never tries another app automatically.
-Home Assistant installs [pycloudedge 0.6.1](https://pypi.org/project/pycloudedge/0.6.1/)
+Home Assistant installs [pycloudedge 0.7.0](https://pypi.org/project/pycloudedge/0.7.0/)
 automatically. Restart Home Assistant after updating the integration.
 
 To change the options later, open the CloudEdge integration there and select
@@ -276,7 +279,7 @@ To move a camera while you watch it, use the arrows of the
 
 Every push event from a camera (motion, person, visitor, package and the other
 alarm types) also fires a `cloudedge_event` event with `device_id`, `serial_number`,
-`device_name`, `event_type`, `event_code`, `is_motion` and
+`device_name`, `event_type`, `event_code`, `message_id`, `is_motion` and
 `alarm_image_url`. For example, to trigger an automation on any motion event:
 
 ```yaml
@@ -287,9 +290,43 @@ triggers:
       is_motion: true
 ```
 
+When the account logs in elsewhere, the event fires with the `event_type`
+`Login elsewhere` and no camera.
+
 For photo notifications, use [the alarm image example](#notify-with-the-alarm-photo).
 The immediate event can precede the download. Its signed URL may expire and
 should be kept private.
+
+### Doorbell
+
+A doorbell has a **Doorbell** entity, which records each press of its button.
+In an automation, choose the trigger **Doorbell rang** and this entity, or write:
+
+```yaml
+triggers:
+  - trigger: doorbell.rang
+    target:
+      entity_id: event.front_door_doorbell
+```
+
+If your doorbell has no **Doorbell** entity, press the button once and it
+appears.
+
+Nobody has tried this on a real doorbell yet. If a press does nothing, please
+[open an issue](https://github.com/fradaloisio/cloudedge-ha/issues) with a
+[debug log](#enable-debug-logging) of that moment.
+
+### Night vision, volume, sensitivity and RGB light
+
+The page of each camera in Home Assistant has the settings that the camera
+reports. A change wakes a battery camera.
+
+| Entity | What it does |
+| --- | --- |
+| **Night vision** | Color or black and white at night, with or without the light. The choices are those that the app has for that camera. |
+| **Speaker volume** | From 0 to 100 %. |
+| **Motion sensitivity** | A scale, or low, medium and high, as in the app. |
+| **RGB light** | On and off, color, brightness and two effects. Not tried on a real camera yet. |
 
 ## Enable Debug Logging
 
@@ -549,7 +586,9 @@ The password is stored in the config entry, like the account password.
   the camera's parameters again. To save a file in an automation, press the
   button and then use the `camera.snapshot` action.
 - The `Connection Status` sensor follows the CloudEdge cloud status: a
-  sleeping battery camera reads `dormancy`. Earlier versions showed `offline`
+  sleeping battery camera reads `dormancy`. A movement or a live view sets it
+  to `online`. The integration asks the cloud again 30 seconds after that, or
+  later if it is still downloading the recording. Earlier versions showed `offline`
   for sleeping cameras from the second refresh on, so automations triggered by
   `offline` could fire while a camera was only asleep. The integration no
   longer pings cameras on the local network. The sensor's `stream_state`
@@ -597,7 +636,7 @@ When testing changes in both repositories, install the corresponding local
 library before publishing the integration that requires it. Both `manifest.json`
 and `requirements-dev.txt` must pin the same library version.
 
-See [Release preparation](RELEASE.md) for the 1.10.1 / 0.6.1 release,
+See [Release preparation](RELEASE.md) for the 1.11.0 / 0.7.0 release,
 local artifact validation and publication order.
 
 ### Test with Docker
@@ -634,6 +673,7 @@ One of the main goals of this integration is making CloudEdge cameras useful ins
 In a typical setup you will use:
 
 - `binary_sensor.*_motion` entities as triggers
+- `event.*_doorbell` entities as triggers when someone presses the button
 - `image.*` entities to attach the last alarm photo to a notification
 - `switch.*_motion_detection` entities to enable or disable motion detection
 - `button.*_take_snapshot` entities to wake a camera and update its picture and data
