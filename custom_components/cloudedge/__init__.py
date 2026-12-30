@@ -25,9 +25,10 @@ from homeassistant.components.frontend import add_extra_js_url
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP, Platform
-from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady, HomeAssistantError
 from homeassistant.helpers import config_validation as cv, issue_registry as ir
+from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
@@ -211,7 +212,9 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
 class CloudEdgeCoordinator(DataUpdateCoordinator):
     """Class to manage fetching data from CloudEdge API."""
 
-    _MQTT_ONLINE_WINDOW = 600  # 10 minutes
+    # A camera that was just awake counts as online for this long. Then the
+    # cloud is asked: a battery camera sleeps again after about 20 seconds.
+    _STATUS_CHECK_DELAY = 30
     _RUNTIME_DEVICE_KEYS = (
         "last_motion_event",
         "last_motion_time",
@@ -254,6 +257,8 @@ class CloudEdgeCoordinator(DataUpdateCoordinator):
         self._alarm_sequence = 0
         self._published_alarm: dict[str, int] = {}
         self._alarm_downloads = asyncio.Semaphore(3)
+        # Pending status checks, by serial number.
+        self._status_checks: dict[str, CALLBACK_TYPE] = {}
         # Guards _fetch_data: a coordinator-level timeout abandons the
         # executor thread but cannot cancel it, so a slow fetch must never
         # overlap the next attempt and race on client/session state.
@@ -537,6 +542,7 @@ class CloudEdgeCoordinator(DataUpdateCoordinator):
                         self._alarm_tasks.pop(matched_sn, None)
 
                 task.add_done_callback(_finished)
+            self._async_plan_status_check(matched_sn)
             self._async_set_runtime_data(new_data)
 
         self.hass.bus.async_fire(
@@ -696,15 +702,19 @@ class CloudEdgeCoordinator(DataUpdateCoordinator):
         with self._mqtt_lock:
             self._mqtt_closed = True
         if not self.hass.loop.is_closed():
-            self.hass.loop.call_soon_threadsafe(self._cancel_alarm_tasks)
+            self.hass.loop.call_soon_threadsafe(self._cancel_pending)
         self._stop_mqtt()
 
     @callback
-    def _cancel_alarm_tasks(self) -> None:
+    def _cancel_pending(self) -> None:
+        """Cancel the alarm downloads and the status checks."""
         for pending in self._alarm_tasks.values():
             for task in pending.values():
                 task.cancel()
         self._alarm_tasks.clear()
+        for cancel in self._status_checks.values():
+            cancel()
+        self._status_checks.clear()
 
     def _authenticate_client(self, *, force_refresh: bool = False) -> bool:
         """Authenticate and keep MQTT credentials aligned with the session."""
@@ -729,10 +739,35 @@ class CloudEdgeCoordinator(DataUpdateCoordinator):
             self._force_auth_refresh = False
         return success
 
-    def _has_recent_mqtt_activity(self, device_data: dict[str, Any] | None) -> bool:
-        """Return True if the device recently emitted an MQTT event."""
-        last_event = (device_data or {}).get("last_motion_time")
-        return bool(last_event and (time.time() - last_event) < self._MQTT_ONLINE_WINDOW)
+    def _is_awake(self, serial_number: str) -> bool:
+        """Return True for a camera that streams or was awake a moment ago."""
+        return self.is_device_streaming(serial_number) or serial_number in self._status_checks
+
+    @callback
+    def _async_plan_status_check(self, serial_number: str) -> None:
+        """Count a camera as online for now; ask the cloud a little later."""
+        if self._mqtt_closed:
+            return
+        if serial_number in self._status_checks:
+            self._status_checks[serial_number]()
+        self._status_checks[serial_number] = async_call_later(
+            self.hass, self._STATUS_CHECK_DELAY, partial(self._async_check_status, serial_number)
+        )
+
+    async def _async_check_status(self, serial_number: str, _now: datetime) -> None:
+        """Publish what the cloud says about a camera that was just awake."""
+        if (
+            self.is_device_streaming(serial_number)
+            or (self.recordings is not None and self.recordings.is_busy(serial_number))
+            or self._fetch_lock.locked()  # its answer could be older than this one
+        ):
+            self._async_plan_status_check(serial_number)
+            return
+        del self._status_checks[serial_number]
+        status = await self.hass.async_add_executor_job(self._cloud_status, serial_number)
+        # Without an answer the next poll asks. A push meanwhile is newer.
+        if status and serial_number not in self._status_checks:
+            self._async_set_runtime_connection_status(serial_number, status)
 
     def _merge_runtime_device_state(
         self,
@@ -748,7 +783,7 @@ class CloudEdgeCoordinator(DataUpdateCoordinator):
             if key in existing:
                 target[key] = existing[key]
 
-        if self.is_device_streaming(serial_number) or self._has_recent_mqtt_activity(target):
+        if self._is_awake(serial_number):
             target["connection_status"] = "online"
 
     def _publish_runtime_update(self) -> None:
@@ -782,6 +817,10 @@ class CloudEdgeCoordinator(DataUpdateCoordinator):
             self.hass.loop.call_soon_threadsafe(
                 self._async_set_runtime_connection_status, serial_number, status
             )
+            if status == "online":
+                self.hass.loop.call_soon_threadsafe(
+                    self._async_plan_status_check, serial_number
+                )
 
     @callback
     def _async_set_runtime_connection_status(self, serial_number: str, status: str) -> None:
@@ -799,44 +838,31 @@ class CloudEdgeCoordinator(DataUpdateCoordinator):
     def _get_device_connection_status(self, serial_number: str) -> str:
         """Return the connection status of a device.
 
-        Strategy:
-
-        1. If MQTT recently delivered an event for this device (within
-           ``_MQTT_ONLINE_WINDOW`` seconds), return ``"online"`` — this is the
-           only reliable indicator for battery cameras.
-        2. Otherwise query the OpenAPI ``/openapi/device/status`` endpoint
-           (or ``get_device_online_status()`` if available).
-        3. Fall back to the ``online`` flag from the device list.
+        1. ``"online"`` while it streams or if it was awake a moment ago.
+        2. Otherwise what the cloud says.
+        3. Without an answer, the ``online`` flag from the device list.
         """
-        existing = (self.data or {}).get(serial_number, {})
-
-        # ── 1. Live stream or MQTT-derived status ───────────────────────
-        if self.is_device_streaming(serial_number):
+        if self._is_awake(serial_number):
             return "online"
-        if self._has_recent_mqtt_activity(existing):
-            return "online"
+        if status := self._cloud_status(serial_number):
+            return status
+        if (self.data or {}).get(serial_number, {}).get("online") is False:
+            return "offline"
+        return "dormancy"
 
-        # ── 2. OpenAPI status ───────────────────────────────────────────
+    def _cloud_status(self, serial_number: str) -> str | None:
+        """Ask the cloud if a device is online, asleep or offline.
+
+        This state is authoritative. The ``online`` flag of the device list
+        comes from getDeviceOnLine.action, which reports False for every
+        sleeping camera.
+        """
         try:
-            # The pinned pycloudedge provides this method; when absent,
-            # fall through to the heuristic below.
-            if hasattr(self.client, "get_device_online_status"):
-                api_status = self.client.get_device_online_status(serial_number)
-                if api_status in ("online", "offline", "dormancy"):
-                    # The OpenAPI state is authoritative. The stored
-                    # ``online`` flag comes from getDeviceOnLine.action,
-                    # which reports False for every sleeping camera.
-                    return api_status
+            status = self.client.get_device_online_status(serial_number)
         except Exception as exc:
             _LOGGER.debug("connection_status API fetch failed for %s: %s", serial_number, exc)
-
-        # ── 3. Heuristic: online flag from device list ──────────────────
-        online_flag = existing.get("online")
-        if online_flag is False:
-            return "offline"
-
-        # Battery cameras: API says "dormancy" and MQTT is quiet → dormancy
-        return "dormancy"
+            return None
+        return status if status in ("online", "offline", "dormancy") else None
 
     def _fetch_data(self) -> Dict[str, Any]:
         """Fetch data from CloudEdge API (one attempt at a time)."""

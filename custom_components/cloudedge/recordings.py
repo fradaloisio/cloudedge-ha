@@ -883,6 +883,11 @@ class RecordingManager:
             if self._jobs.get(job.serial_number) is job:
                 del self._jobs[job.serial_number]
 
+    def is_busy(self, serial_number: str) -> bool:
+        """Whether a download keeps the camera awake."""
+        with self._lock:
+            return serial_number in self._jobs
+
     # -- live view ------------------------------------------------------------
 
     def release_session(self, serial_number: str) -> None:

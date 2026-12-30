@@ -67,7 +67,8 @@ def test_refresh_preserves_push_that_arrives_during_fetch(tmp_path):
         applied = threading.Event()
 
         def apply_push():
-            coordinator.data = {"sn": {"last_motion_time": time.time()}}
+            coordinator.data = {"sn": {"device_id": "id"}}
+            coordinator._async_handle_push_event("id", "PIR", 1, True, "")
             applied.set()
 
         def fetch():
