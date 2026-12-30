@@ -1,4 +1,4 @@
-"""What a push message changes: Connection Status."""
+"""What a push message changes: Connection Status, and a notice about the account."""
 import asyncio
 import threading
 from unittest.mock import Mock
@@ -7,6 +7,10 @@ import pytest
 
 pytest.importorskip("homeassistant")
 
+from homeassistant.components.repairs import ConfirmRepairFlow
+from homeassistant.helpers import issue_registry as ir
+
+from custom_components.cloudedge.repairs import async_create_fix_flow
 from test_coordinator import make_coordinator
 
 
@@ -76,5 +80,22 @@ def test_a_new_movement_wins_over_an_older_answer(camera):
         push()
         await timers[-1](None)
         assert coordinator.data["sn"]["connection_status"] == "online"
+
+    asyncio.run(run())
+
+
+def test_a_login_elsewhere_raises_a_repair_that_a_confirmation_closes(tmp_path):
+    async def run():
+        coordinator = make_coordinator(tmp_path)
+        coordinator.config_entry.title = "CloudEdge (user@example.test)"
+        hass = coordinator.hass
+        await ir.async_load(hass)
+
+        coordinator._async_handle_push_event("", "Login elsewhere", -1, False, "", None, "104")
+
+        ((_, issue_id), issue), = ir.async_get(hass).issues.items()
+        assert issue.translation_placeholders == {"account": "CloudEdge (user@example.test)"}
+        assert issue.data == {"entry_id": "test-entry"}  # removed with its account
+        assert isinstance(await async_create_fix_flow(hass, issue_id, issue.data), ConfirmRepairFlow)
 
     asyncio.run(run())

@@ -202,6 +202,17 @@
     }
   },
   "issues": {
+    "account_used_elsewhere": {
+      "title": "{account} è usato anche altrove",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "{account} è usato anche altrove",
+            "description": "Questo account ha fatto l'accesso da un'altra parte, per esempio nell'app del telefono. CloudEdge permette un solo accesso per account: Home Assistant e l'app si disconnettono a vicenda.\n\nPer usarli entrambi, crea un secondo account nell'app, condividi con quello le tue telecamere e usalo in Home Assistant.\n\nConferma per chiudere questo avviso. Torna quando l'account viene usato di nuovo altrove."
+          }
+        }
+      }
+    },
     "preload_battery_camera": {
       "title": "La precarica dello stream tiene sveglia {camera}",
       "fix_flow": {

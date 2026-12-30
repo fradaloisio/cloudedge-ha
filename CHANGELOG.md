@@ -7,6 +7,7 @@
 - Control the **RGB light** of cameras that have one: color, brightness and two effects ([pycloudedge #13](https://github.com/fradaloisio/pycloudedge/issues/13)). Not tried on a real camera yet.
 - See firmware and hardware on the device page and, for the cameras that report it, the model.
 - **Connection Status** tells sooner that a camera sleeps again. After a movement it stayed `online` for about 15 minutes, although a battery camera is awake for about 20 seconds. Now the integration asks the cloud 30 seconds after a movement or a live view, or later if it is still downloading the recording. This is one more request each time.
+- A notice in **Settings → Repairs** tells you when your account logs in elsewhere, for example in the phone app, and how to use both. CloudEdge allows only one login per account, so Home Assistant and the app log each other out.
 - Live view starts more reliably on a network that loses packets. A single lost packet could end the attempt; now the request is sent again after half a second.
 - The ONVIF password no longer becomes a sensor. It had the wrong name "ONVIF port". The same goes for two more parameters that can hold a password, 243 and 255. If you had enabled one of these sensors, delete it: its history holds the password.
 - `cloudedge_event` has the number of the message in `message_id`.

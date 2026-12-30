@@ -202,6 +202,17 @@
     }
   },
   "issues": {
+    "account_used_elsewhere": {
+      "title": "{account} wird auch anderswo benutzt",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "{account} wird auch anderswo benutzt",
+            "description": "Dieses Konto hat sich an anderer Stelle angemeldet, zum Beispiel in der App auf dem Telefon. CloudEdge erlaubt nur eine Anmeldung pro Konto: Home Assistant und die App melden sich gegenseitig ab.\n\nUm beide zu nutzen, lege in der App ein zweites Konto an, teile deine Kameras mit ihm und verwende es in Home Assistant.\n\nBestätige, um diesen Hinweis zu schließen. Er erscheint wieder, wenn sich das Konto erneut anderswo anmeldet."
+          }
+        }
+      }
+    },
     "preload_battery_camera": {
       "title": "\"Kamerastream vorladen\" hält {camera} wach",
       "fix_flow": {

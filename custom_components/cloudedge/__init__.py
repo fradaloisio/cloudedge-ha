@@ -34,6 +34,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 
 from .app_profile import profile_kwargs
 from .const import (
+    ACCOUNT_ISSUE,
     DOMAIN,
     CONF_USERNAME,
     CONF_PASSWORD,
@@ -41,6 +42,7 @@ from .const import (
     CONF_PHONE_CODE,
     CONF_REFRESH_INTERVAL,
     DOORBELL_EVENT,
+    LOGIN_ELSEWHERE_EVENT,
     PTZ_CODES,
     PTZ_DIRECTIONS,
     PTZ_STOP_VALUE,
@@ -493,6 +495,18 @@ class CloudEdgeCoordinator(DataUpdateCoordinator):
         """Apply an MQTT push event to coordinator data (event loop only)."""
         if self._mqtt_closed:
             return
+        if evt_name == LOGIN_ELSEWHERE_EVENT:
+            # Never for Home Assistant's own logins: they stop MQTT first.
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                f"{ACCOUNT_ISSUE}_{self.config_entry.entry_id}",
+                is_fixable=True,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key=ACCOUNT_ISSUE,
+                translation_placeholders={"account": self.config_entry.title},
+                data={"entry_id": self.config_entry.entry_id},
+            )
         matched_sn: str | None = None
         matched_name: str | None = None
 

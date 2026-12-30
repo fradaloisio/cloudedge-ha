@@ -281,6 +281,9 @@ SPEAKER_VOLUME_CODE = "152"  # SPEAK_VOLUME
 
 # The name that pycloudedge gives to a pressed doorbell button.
 DOORBELL_EVENT = "Doorbell"
+# Its name for a login elsewhere, which ends the session of Home Assistant.
+LOGIN_ELSEWHERE_EVENT = "Login elsewhere"
+ACCOUNT_ISSUE = "account_used_elsewhere"
 
 # Parameter names that should be enabled by default for switches (CONFIG)
 ENABLED_BY_DEFAULT_SWITCH_PARAMS = [

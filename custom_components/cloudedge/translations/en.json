@@ -202,6 +202,17 @@
     }
   },
   "issues": {
+    "account_used_elsewhere": {
+      "title": "{account} is also used elsewhere",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "{account} is also used elsewhere",
+            "description": "This account logged in somewhere else, for example in the phone app. CloudEdge allows only one login per account: Home Assistant and the app log each other out.\n\nTo use both, create a second account in the app, share your cameras with it and use it in Home Assistant.\n\nSubmit to close this notice. It comes back when the account logs in elsewhere again."
+          }
+        }
+      }
+    },
     "preload_battery_camera": {
       "title": "\"Preload camera stream\" keeps {camera} awake",
       "fix_flow": {

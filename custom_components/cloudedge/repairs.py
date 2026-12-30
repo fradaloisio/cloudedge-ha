@@ -7,8 +7,10 @@ import voluptuous as vol
 
 from homeassistant import data_entry_flow
 from homeassistant.components.camera.const import DATA_CAMERA_PREFS, DATA_COMPONENT
-from homeassistant.components.repairs import RepairsFlow
+from homeassistant.components.repairs import ConfirmRepairFlow, RepairsFlow
 from homeassistant.core import HomeAssistant
+
+from .const import ACCOUNT_ISSUE
 
 
 class PreloadRepairFlow(RepairsFlow):
@@ -56,4 +58,6 @@ async def async_create_fix_flow(
     hass: HomeAssistant, issue_id: str, data: dict[str, str | int | float | None] | None
 ) -> RepairsFlow:
     """Create the fix flow of a CloudEdge repair issue."""
+    if issue_id.startswith(ACCOUNT_ISSUE):
+        return ConfirmRepairFlow()  # only advice: confirming closes it
     return PreloadRepairFlow(data["entity_id"], data["camera"])
