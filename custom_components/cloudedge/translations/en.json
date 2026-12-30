@@ -132,6 +132,50 @@
         "name": "Last alarm"
       }
     },
+    "light": {
+      "rgb_light": {
+        "name": "RGB light",
+        "state_attributes": {
+          "effect": {
+            "state": {
+              "marquee": "Running light",
+              "breathing": "Breathing"
+            }
+          }
+        }
+      }
+    },
+    "number": {
+      "motion_sensitivity": {
+        "name": "Motion sensitivity"
+      },
+      "speaker_volume": {
+        "name": "Speaker volume"
+      }
+    },
+    "select": {
+      "motion_sensitivity": {
+        "name": "Motion sensitivity",
+        "state": {
+          "low": "Low",
+          "medium": "Medium",
+          "high": "High"
+        }
+      },
+      "night_vision": {
+        "name": "Night vision",
+        "state": {
+          "auto": "Automatic",
+          "day": "Always in color",
+          "night": "Always in black and white",
+          "smart": "Smart: color on motion",
+          "full_color": "In color, with light",
+          "black_white": "In black and white",
+          "color_no_light": "In color, without light",
+          "schedule": "By schedule, set in the app"
+        }
+      }
+    },
     "sensor": {
       "connection_status": {
         "state": {

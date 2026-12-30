@@ -132,6 +132,50 @@
         "name": "Ultimo allarme"
       }
     },
+    "light": {
+      "rgb_light": {
+        "name": "Luce RGB",
+        "state_attributes": {
+          "effect": {
+            "state": {
+              "marquee": "Luce in movimento",
+              "breathing": "Respiro"
+            }
+          }
+        }
+      }
+    },
+    "number": {
+      "motion_sensitivity": {
+        "name": "Sensibilità al movimento"
+      },
+      "speaker_volume": {
+        "name": "Volume dell’altoparlante"
+      }
+    },
+    "select": {
+      "motion_sensitivity": {
+        "name": "Sensibilità al movimento",
+        "state": {
+          "low": "Bassa",
+          "medium": "Media",
+          "high": "Alta"
+        }
+      },
+      "night_vision": {
+        "name": "Visione notturna",
+        "state": {
+          "auto": "Automatica",
+          "day": "Sempre a colori",
+          "night": "Sempre in bianco e nero",
+          "smart": "Intelligente: a colori se c’è movimento",
+          "full_color": "A colori, con luce",
+          "black_white": "In bianco e nero",
+          "color_no_light": "A colori, senza luce",
+          "schedule": "A orario, impostato nell’app"
+        }
+      }
+    },
     "sensor": {
       "connection_status": {
         "state": {

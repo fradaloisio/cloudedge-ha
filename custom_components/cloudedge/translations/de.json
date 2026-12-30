@@ -132,6 +132,50 @@
         "name": "Letzter Alarm"
       }
     },
+    "light": {
+      "rgb_light": {
+        "name": "RGB-Licht",
+        "state_attributes": {
+          "effect": {
+            "state": {
+              "marquee": "Lauflicht",
+              "breathing": "Atmen"
+            }
+          }
+        }
+      }
+    },
+    "number": {
+      "motion_sensitivity": {
+        "name": "Bewegungsempfindlichkeit"
+      },
+      "speaker_volume": {
+        "name": "Lautsprecherlautstärke"
+      }
+    },
+    "select": {
+      "motion_sensitivity": {
+        "name": "Bewegungsempfindlichkeit",
+        "state": {
+          "low": "Niedrig",
+          "medium": "Mittel",
+          "high": "Hoch"
+        }
+      },
+      "night_vision": {
+        "name": "Nachtsicht",
+        "state": {
+          "auto": "Automatisch",
+          "day": "Immer in Farbe",
+          "night": "Immer in Schwarz-Weiß",
+          "smart": "Smart: Farbe bei Bewegung",
+          "full_color": "In Farbe, mit Licht",
+          "black_white": "In Schwarz-Weiß",
+          "color_no_light": "In Farbe, ohne Licht",
+          "schedule": "Nach Zeitplan aus der App"
+        }
+      }
+    },
     "sensor": {
       "connection_status": {
         "state": {

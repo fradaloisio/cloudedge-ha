@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Use a doorbell in automations: every press of its button is an event of the new **Doorbell** entity, for the trigger **Doorbell rang**. If your doorbell has no such entity, press the button once. This comes from the official app and nobody has tried it on a real doorbell yet, so reports are welcome.
+- Change **Night vision**, **Speaker volume** and **Motion sensitivity** on the page of each camera. Every camera offers the choices that it has in the official app. The texts are in English, Italian and German.
+- Control the **RGB light** of cameras that have one: color, brightness and two effects ([pycloudedge #13](https://github.com/fradaloisio/pycloudedge/issues/13)). Not tried on a real camera yet.
+- See firmware and hardware on the device page and, for the cameras that report it, the model.
+- Live view starts more reliably on a network that loses packets. A single lost packet could end the attempt; now the request is sent again after half a second.
+- The ONVIF password no longer becomes a sensor. It had the wrong name "ONVIF port". The same goes for two more parameters that can hold a password, 243 and 255. If you had enabled one of these sensors, delete it: its history holds the password.
+- `cloudedge_event` has the number of the message in `message_id`.
+
 ## 1.10.1
 
 - Live view of a sleeping camera starts about 4 seconds sooner: in our tests its first picture arrived after 4 seconds instead of 8. The integration no longer waits, for up to 20 seconds, until the cloud lists the camera as online.

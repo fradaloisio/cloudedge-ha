@@ -39,6 +39,7 @@ from .const import (
     CONF_COUNTRY_CODE,
     CONF_PHONE_CODE,
     CONF_REFRESH_INTERVAL,
+    DOORBELL_EVENT,
     PTZ_CODES,
     PTZ_DIRECTIONS,
     PTZ_STOP_VALUE,
@@ -59,7 +60,10 @@ PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,
     Platform.BUTTON,
     Platform.CAMERA,
+    Platform.EVENT,
     Platform.IMAGE,
+    Platform.LIGHT,
+    Platform.NUMBER,
     Platform.SELECT,
     Platform.SENSOR,
     Platform.SWITCH,
@@ -211,6 +215,7 @@ class CloudEdgeCoordinator(DataUpdateCoordinator):
     _RUNTIME_DEVICE_KEYS = (
         "last_motion_event",
         "last_motion_time",
+        "last_ring_time",
         "last_alarm_image",
         "last_alarm_time",
     )
@@ -445,6 +450,7 @@ class CloudEdgeCoordinator(DataUpdateCoordinator):
                 is_motion,
                 extra.get("url", ""),
                 extra.get("licenseID"),
+                extra.get("msgid"),
             )
 
         def _on_connect() -> None:
@@ -477,6 +483,7 @@ class CloudEdgeCoordinator(DataUpdateCoordinator):
         is_motion: bool,
         alarm_url: str,
         licence_id: str | None = None,
+        message_id: str | None = None,
     ) -> None:
         """Apply an MQTT push event to coordinator data (event loop only)."""
         if self._mqtt_closed:
@@ -494,6 +501,8 @@ class CloudEdgeCoordinator(DataUpdateCoordinator):
                 if is_motion:
                     updated["last_motion_event"] = evt_name
                     updated["last_motion_time"] = time.time()
+                elif evt_name == DOORBELL_EVENT:
+                    updated["last_ring_time"] = time.time()
                 new_data[sn] = updated
                 matched_sn = sn
                 matched_name = updated.get("name", sn)
@@ -505,6 +514,7 @@ class CloudEdgeCoordinator(DataUpdateCoordinator):
             "device_name": matched_name or "",
             "event_type": evt_name,
             "event_code": evt_type,
+            "message_id": message_id,
             "is_motion": is_motion,
         }
         # Keep older downloads alive until a newer valid JPEG is available.

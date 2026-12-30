@@ -275,6 +275,13 @@ ENABLED_BY_DEFAULT_SENSOR_PARAMS = [
 # BATTERY_PERCENT: only battery-powered devices report it.
 BATTERY_PARAMETER_CODE = "154"
 
+# Settings that number.py and select.py can change.
+SENSITIVITY_CODE = "151"     # MOTION_DET_SENSITIVITY
+SPEAKER_VOLUME_CODE = "152"  # SPEAK_VOLUME
+
+# The name that pycloudedge gives to a pressed doorbell button.
+DOORBELL_EVENT = "Doorbell"
+
 # Parameter names that should be enabled by default for switches (CONFIG)
 ENABLED_BY_DEFAULT_SWITCH_PARAMS = [
     "MOTION_DET_ENABLE",  # Motion detection enable (config)

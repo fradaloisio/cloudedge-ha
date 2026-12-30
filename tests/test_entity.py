@@ -25,14 +25,17 @@ def test_non_camera_and_missing_type_ids_are_not_camera_devices():
 def test_mixin_builds_device_registry_metadata():
     class Entity(CloudEdgeEntityMixin):
         _serial_number = "sn-1"
-        _device_info = {"name": "Garden", "type": "SmartEye C9", "firmware_version": "1.2.3"}
+        _device_info = {
+            "name": "Garden", "type": "SmartEye C9", "firmware_code": "vendor-b8-model_x-1.2.3",
+            "configuration": {"63": {"value": "SNB1"}},
+        }
 
     info = Entity().device_info
     assert info["identifiers"] == {("cloudedge", "sn-1")}
     assert info["name"] == "Garden"
     assert info["model"] == "SmartEye C9"
     assert info["serial_number"] == "sn-1"
-    assert info["sw_version"] == "1.2.3"
+    assert (info["model_id"], info["hw_version"], info["sw_version"]) == ("SNB1", "b8", "1.2.3")
     assert info["manufacturer"] == "CloudEdge"
 
 
