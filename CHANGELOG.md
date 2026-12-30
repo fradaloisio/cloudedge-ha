@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.10.1
+
+- Live view of a sleeping camera starts about 4 seconds sooner: in our tests its first picture arrived after 4 seconds instead of 8. The integration no longer waits, for up to 20 seconds, until the cloud lists the camera as online.
+- Experimental live video for more older cameras, the ones with the attribute `stream_transport: ppcs`. Some of them speak a newer version of the protocol, which 1.10.0 did not know: the camera accepted the connection, but the picture stayed black ([#27](https://github.com/fradaloisio/cloudedge-ha/issues/27)). Thanks to @torrecam for testing 1.10.0. This is not confirmed on a real camera yet.
+
+Requires Home Assistant 2026.9.4 or newer. Home Assistant installs pycloudedge 0.6.1 automatically. Restart Home Assistant after updating.
+
 ## 1.10.0
 
 - Move pan/tilt cameras with the new `cloudedge.ptz` action or with four **PTZ** buttons on each camera that reports a motor. Their texts are in English, Italian and German. Thanks to @ilguala for [#38](https://github.com/fradaloisio/cloudedge-ha/pull/38).
