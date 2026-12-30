@@ -10,9 +10,11 @@ from custom_components.cloudedge import (
     binary_sensor, button, camera, image, select, sensor, switch,
 )
 from custom_components.cloudedge.const import (
-    DOMAIN, SECRET_PARAMETER_CODES, SWITCH_PARAMETERS, SENSOR_PARAMETERS,
+    DOMAIN, SWITCH_PARAMETERS, SENSOR_PARAMETERS,
 )
-from cloudedge.iot_parameters import IOT_PARAMETERS, BOOLEAN_PARAMETERS
+from cloudedge.iot_parameters import (
+    BOOLEAN_PARAMETERS, IOT_PARAMETERS, SECRET_PARAMETER_CODES,
+)
 from conftest import load_empty_registries
 from test_coordinator import make_coordinator
 
@@ -176,6 +178,25 @@ def test_all_sensor_identities_match_the_legacy_schema(tmp_path):
         battery = next(e for e in entities if e.unique_id == "cloudedge_sn_battery_level")
         assert battery.name == "Battery Level"
         assert battery.native_value == 1
+    asyncio.run(run())
+
+
+def test_sensor_of_the_renamed_parameter_197_keeps_its_entity(tmp_path):
+    async def run():
+        coordinator = make_coordinator(tmp_path)
+        hass = coordinator.hass
+        await load_empty_registries(hass)
+        registry = er.async_get(hass)
+        old = registry.async_get_or_create(
+            "sensor", DOMAIN, "cloudedge_sn_abnormal_noise_detection"
+        )
+        coordinator.data = {"sn": device({"197": {"value": 1}})}
+        hass.data[DOMAIN] = {coordinator.config_entry.entry_id: coordinator}
+        for _restart in range(2):
+            entities = []
+            await sensor.async_setup_entry(hass, coordinator.config_entry, entities.extend)
+            renamed = next(e.unique_id for e in entities if e.unique_id.endswith("_switch"))
+            assert registry.async_get_entity_id("sensor", DOMAIN, renamed) == old.entity_id
     asyncio.run(run())
 
 

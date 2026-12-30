@@ -39,7 +39,6 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from . import CloudEdgeCoordinator
 from .const import (
     DOMAIN,
-    SECRET_PARAMETER_CODES,
     SENSOR_PARAMETERS,
     ENABLED_BY_DEFAULT_SENSOR_PARAMS,
 )
@@ -48,6 +47,7 @@ from cloudedge.iot_parameters import (
     IOT_PARAMETERS,
     BOOLEAN_PARAMETERS,
     PERCENTAGE_PARAMETERS,
+    SECRET_PARAMETER_CODES,
     format_parameter_value,
 )
 
@@ -66,6 +66,16 @@ async def async_setup_entry(
     registry = er.async_get(hass)
     curated_names = {code: name for name, code in SENSOR_PARAMETERS.items()}
 
+    # Parameter 197 had a wrong name until 1.10. Keep the sensor of those who use it.
+    for serial_number in coordinator.data or {}:
+        old_id, new_id = (
+            f"{DOMAIN}_{serial_number}_{name}"
+            for name in ("abnormal_noise_detection", "rgb_light_switch")
+        )
+        entity_id = registry.async_get_entity_id("sensor", DOMAIN, old_id)
+        if entity_id and not registry.async_get_entity_id("sensor", DOMAIN, new_id):
+            registry.async_update_entity(entity_id, new_unique_id=new_id)
+
     def _build_sensors() -> list[SensorEntity]:
         sensors = []
         for serial_number, device_info in (coordinator.data or {}).items():
@@ -78,7 +88,8 @@ async def async_setup_entry(
                     coordinator, serial_number, device_info
                 ))
 
-            # Device secrets never become sensors.
+            # Device secrets never become sensors: every user can read a state,
+            # and the recorder keeps it.
             config = {
                 code: info
                 for code, info in (device_info.get("configuration") or {}).items()

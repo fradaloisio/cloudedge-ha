@@ -28,8 +28,10 @@ SECRETS = {
     "device_uuid": "UUID-FAKE",
 }
 
-# IoT parameters holding device secrets: DEVICE_KEY, SAFE_PASSWORD, VIDEO_PASSWORD.
-SECRET_PARAMETERS = {"3": "DEVKEY-FAKE", "21": "SAFEPWD-FAKE", "217": "VIDEOPWD-FAKE"}
+# IoT parameters holding device secrets: DEVICE_KEY, SAFE_PASSWORD, ONVIF_PASSWORD, VIDEO_PASSWORD.
+SECRET_PARAMETERS = {
+    "3": "DEVKEY-FAKE", "21": "SAFEPWD-FAKE", "122": "ONVIFPWD-FAKE", "217": "VIDEOPWD-FAKE",
+}
 
 
 def test_status_sensor_attributes_do_not_expose_host_key(tmp_path):

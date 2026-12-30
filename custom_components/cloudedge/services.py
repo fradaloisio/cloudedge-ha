@@ -17,9 +17,9 @@ from .const import (
     PTZ_DIRECTIONS,
     PTZ_MAX_DURATION,
     PTZ_MIN_DURATION,
-    SECRET_PARAMETER_CODES,
 )
 from .entity import is_camera_device, uses_ppcs
+from cloudedge.iot_parameters import SECRET_PARAMETER_CODES
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -361,8 +361,7 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         if isinstance(configuration, dict):
             # Numeric keys are IoT codes only in the configuration; elsewhere
             # (e.g. the bps2 profile maps) "3" is a stream profile. Redact the
-            # secret parameters (DEVICE_KEY 3, SAFE_PASSWORD 21,
-            # VIDEO_PASSWORD 217) there alone.
+            # secret parameters there alone.
             safe_info["configuration"] = async_redact_data(
                 configuration, SECRET_PARAMETER_CODES
             )
